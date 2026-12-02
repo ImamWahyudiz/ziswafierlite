@@ -2,6 +2,9 @@
 // Landing Page — Interactivity, Editions Toggle, Genuine Contact Action
 // ═══════════════════════════════════════════════════════════════════════════════
 
+import { registerDicts, initLangToggle, onLangChange, t } from './i18n/core.js';
+import { LANDING_DICT } from './i18n/landing_dict.js';
+
 // ─── Scroll Animations (IntersectionObserver) ──────────────────────────────────
 
 function initScrollAnimations() {
@@ -63,20 +66,16 @@ function initContactForm() {
         const message = (document.getElementById('contact-message')?.value || '').trim();
 
         if (!name || !email || !message) {
-            showToast('Mohon lengkapi nama, email, dan pesan Anda.', 'error');
+            showToast(t('contact.toast_required'), 'error');
             return;
         }
 
-        const subject = encodeURIComponent(`[ZISWAFier Konsultasi] ${org ? org + ' - ' : ''}${name}`);
+        const subject = encodeURIComponent(t('contact.mail_subject', { org: org ? org + ' - ' : '', name }));
         const body = encodeURIComponent(
-            `Nama: ${name}\n` +
-            `Email: ${email}\n` +
-            `Lembaga / Organisasi: ${org || '-'}\n\n` +
-            `Pesan / Kebutuhan:\n${message}\n\n` +
-            `-- Dikirim dari landing page ZISWAFier`
+            t('contact.mail_body', { name, email, org: org || '-', message })
         );
 
-        showToast('Membuka aplikasi email resmi Anda...', 'info');
+        showToast(t('contact.toast_opening'), 'info');
         window.location.href = `mailto:indahtrihartini14@gmail.com?subject=${subject}&body=${body}`;
     });
 }
@@ -139,8 +138,11 @@ function initEditionToggle() {
 
     if (!btnDemo || !btnFull || !cardDemo || !cardFull) return;
 
+    let activeEdition = 'demo';
+
     function setEdition(mode) {
-        if (mode === 'full') {
+        activeEdition = mode === 'full' ? 'full' : 'demo';
+        if (activeEdition === 'full') {
             btnFull.classList.add('active');
             btnFull.setAttribute('aria-selected', 'true');
             btnDemo.classList.remove('active');
@@ -150,7 +152,7 @@ function initEditionToggle() {
             cardDemo.classList.remove('is-highlighted');
 
             if (hintText && hintBar) {
-                hintBar.innerHTML = '<i class="fa-solid fa-shield-halved text-accent"></i> <span id="edition-hint-text">Mode Aktif: <b>Versi Full (Enterprise)</b> — Sistem komprehensif multi-user, approval kadiv, closing date lock &amp; database terpusat.</span>';
+                hintBar.innerHTML = `<i class="fa-solid fa-shield-halved text-accent"></i> <span id="edition-hint-text">${t('editions.hint_full')}</span>`;
             }
 
             if (table) {
@@ -169,7 +171,7 @@ function initEditionToggle() {
             cardFull.classList.remove('is-highlighted');
 
             if (hintText && hintBar) {
-                hintBar.innerHTML = '<i class="fa-solid fa-circle-check text-emerald"></i> <span id="edition-hint-text">Mode Aktif: <b>Versi Demo (Lite)</b> — 100% Client-Side di browser, privat, tanpa server &amp; gratis dipakai langsung.</span>';
+                hintBar.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> <span id="edition-hint-text">${t('editions.hint_demo')}</span>`;
             }
 
             if (table) {
@@ -183,6 +185,7 @@ function initEditionToggle() {
 
     btnDemo.addEventListener('click', () => setEdition('demo'));
     btnFull.addEventListener('click', () => setEdition('full'));
+    onLangChange(() => setEdition(activeEdition));
 
     // Initialize: check hash on load or default to demo
     if (window.location.hash === '#editions-full') {
@@ -195,6 +198,8 @@ function initEditionToggle() {
 // ─── Initialize ────────────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
+    registerDicts(LANDING_DICT);
+    initLangToggle();
     initTheme();
     initMobileMenu();
     initScrollAnimations();

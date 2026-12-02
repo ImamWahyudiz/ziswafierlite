@@ -1021,6 +1021,40 @@ await ok("AI provider and threshold normalization stays conservative", () => {
   store.resetToDefaults();
 });
 
+console.log("== UNIT: I18N ==");
+const i18nCore = await import("../js/i18n/core.js");
+const { LANDING_DICT } = await import("../js/i18n/landing_dict.js");
+const { APP_DICT } = await import("../js/i18n/app_dict.js");
+
+await ok("i18n defaults to 'en' when no language is stored", () => {
+  assert.strictEqual(i18nCore.DEFAULT_LANG, "en");
+  assert.strictEqual(i18nCore.getLang(), "en");
+});
+
+await ok("i18n setLang, toggleLang, and t() interpolation work for en and id", () => {
+  i18nCore.registerDicts(LANDING_DICT);
+  i18nCore.registerDicts(APP_DICT);
+  assert.strictEqual(i18nCore.t("coa.selected_badge", { count: 3 }), "3 COA selected");
+  i18nCore.setLang("id");
+  assert.strictEqual(i18nCore.getLang(), "id");
+  assert.strictEqual(i18nCore.t("coa.selected_badge", { count: 3 }), "3 COA dicentang");
+  i18nCore.toggleLang();
+  assert.strictEqual(i18nCore.getLang(), "en");
+});
+
+await ok("LANDING_DICT and APP_DICT have full en/id key parity and non-empty values", () => {
+  for (const [name, dict] of [["LANDING_DICT", LANDING_DICT], ["APP_DICT", APP_DICT]]) {
+    const enKeys = Object.keys(dict.en).sort();
+    const idKeys = Object.keys(dict.id).sort();
+    assert.deepStrictEqual(enKeys, idKeys, `${name} en/id keys mismatch`);
+    for (const k of enKeys) {
+      assert.strictEqual(typeof dict.en[k], "string", `${name}.en[${k}] not string`);
+      assert.ok(dict.en[k].trim().length > 0, `${name}.en[${k}] empty`);
+      assert.strictEqual(typeof dict.id[k], "string", `${name}.id[${k}] not string`);
+      assert.ok(dict.id[k].trim().length > 0, `${name}.id[${k}] empty`);
+    }
+  }
+});
 
 console.log("== E2E PARITY: sample/inputt.xlsx vs sample/output.xlsx ==");
 let parityPct = -1;

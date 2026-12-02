@@ -75,3 +75,10 @@ tmp/
 *.tmp
 *.bak
 *.local
+
+# Local Agent Worktrees & Scratch Files
+.claude/
+demo.html
+filter-branch.cmd
+filter.sh
+filter_secret.sh

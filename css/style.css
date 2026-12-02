@@ -171,6 +171,19 @@ body {
     gap: 0.5rem;
 }
 
+.btn-lang-toggle {
+    min-width: 38px;
+    padding: 0 0.5rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.btn-lang-toggle .lang-code {
+    font-size: 0.75rem;
+    line-height: 1;
+    text-transform: uppercase;
+}
+
 /* ─── STEPPER ────────────────────────────────────────────────────────────────── */
 .stepper {
     display: flex;

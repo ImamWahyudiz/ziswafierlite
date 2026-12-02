@@ -15,6 +15,8 @@ import {
   getFilteredSorted, getPagedRows, getStats, getFilter, setFilter, getSortState, setSort, getRowsByPeriod,
   getPage, setPage, getProgramTotals, getCategoryTotals, MAX_SESSION_ROWS
 } from "./store/session_store.js";
+import { registerDicts, initLangToggle, onLangChange, t, getLang } from "./i18n/core.js";
+import { APP_DICT } from "./i18n/app_dict.js";
 
 // ─── Utils ────────────────────────────────────────────────────────────────────
 
@@ -53,7 +55,7 @@ function safeStorageSet(key, value, { silent = false } = {}) {
     localStorage.setItem(key, value);
     return true;
   } catch (error) {
-    if (!silent) showToast(`Preferensi tidak dapat disimpan di browser: ${error?.message || 'penyimpanan tidak tersedia'}`, 'error');
+    if (!silent) showToast(t('sys.storage_unavailable'), 'error');
     return false;
   }
 }
@@ -321,7 +323,7 @@ function updateCoaSelectionUI() {
   if (statusEl && badgeEl) {
     if (count > 0) {
       statusEl.classList.remove('hidden');
-      badgeEl.textContent = `${count} COA dicentang`;
+      badgeEl.textContent = t('coa.selected_badge', { count });
     } else {
       statusEl.classList.add('hidden');
     }
@@ -342,7 +344,7 @@ function updateProgramSelectionUI() {
   if (statusEl && badgeEl) {
     if (count > 0) {
       statusEl.classList.remove('hidden');
-      badgeEl.textContent = `${count} program dicentang`;
+      badgeEl.textContent = t('prog.selected_badge', { count });
     } else {
       statusEl.classList.add('hidden');
     }
@@ -363,7 +365,7 @@ function updateDonorSelectionUI() {
   if (statusEl && badgeEl) {
     if (count > 0) {
       statusEl.classList.remove('hidden');
-      badgeEl.textContent = `${count} donatur dicentang`;
+      badgeEl.textContent = t('donor.selected_badge', { count });
     } else {
       statusEl.classList.add('hidden');
     }
@@ -382,7 +384,7 @@ function updateAliasSelectionUI() {
   if (statusEl && badgeEl) {
     if (count > 0) {
       statusEl.classList.remove('hidden');
-      badgeEl.textContent = `${count} alias dicentang`;
+      badgeEl.textContent = t('alias.selected_badge', { count });
     } else {
       statusEl.classList.add('hidden');
     }
@@ -397,25 +399,25 @@ function renderCoaTable(m) {
     const isSysMapped = sysSet.has(c.code);
     let sysBadge = '';
     if (c.code === sys.unauth) {
-      sysBadge = ` <span class="badge badge-unauthorized-fallback text-xs ms-1" title="Akun Karantina (Unauthorized)">Karantina</span>`;
+      sysBadge = ` <span class="badge badge-unauthorized-fallback text-xs ms-1" title="${esc(t('syscoa.unauth_title'))}">${esc(t('syscoa.unauth_title').replace(/^1\.\s*/, ''))}</span>`;
     } else if (c.code === sys.umum) {
-      sysBadge = ` <span class="badge badge-donatur-tetap text-xs ms-1" title="Akun Baseline (Infak Umum)">Baseline</span>`;
+      sysBadge = ` <span class="badge badge-donatur-tetap text-xs ms-1" title="${esc(t('syscoa.umum_title'))}">Baseline</span>`;
     } else if (c.code === sys.expense) {
-      sysBadge = ` <span class="badge badge-expense text-xs ms-1" title="Akun Uang Keluar (Beban Operasional)">Uang Keluar</span>`;
+      sysBadge = ` <span class="badge badge-expense text-xs ms-1" title="${esc(t('syscoa.expense_title'))}">${esc(t('syscoa.expense_title').replace(/^3\.\s*/, ''))}</span>`;
     }
     const selectionKey = String(c.code);
     const isChecked = _selectedCoa.has(selectionKey);
     return `<tr>
-      <td><input type="checkbox" class="coa-row-checkbox" data-key="${esc(selectionKey)}" aria-label="Pilih COA ${esc(c.code)}" ${isChecked ? 'checked' : ''}></td>
+      <td><input type="checkbox" class="coa-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(c.code)}" ${isChecked ? 'checked' : ''}></td>
       <td><code>${esc(c.code)}</code></td>
       <td>${esc(c.name)}${sysBadge}</td>
       <td><span class="badge-cat">${esc(c.category || 'UMUM')}</span></td>
       <td>
-        <button class="btn-icon-sm" data-action="edit-coa" data-idx="${i}" title="Edit"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-coa" data-idx="${i}" title="Hapus"${isSysMapped ? ' disabled' : ''}><i class="fa-solid fa-trash"></i></button>
+        <button class="btn-icon-sm" data-action="edit-coa" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-coa" data-idx="${i}" title="${esc(t('common.delete'))}"${isSysMapped ? ' disabled' : ''}><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="5" class="empty-state">Belum ada COA.</td></tr>';
+  }).join('') || `<tr><td colspan="5" class="empty-state">${esc(t('coa.empty'))}</td></tr>`;
 
   updateCoaSelectionUI();
 }
@@ -448,16 +450,16 @@ document.getElementById('tbody-coa')?.addEventListener('change', e => {
 document.getElementById('btn-batch-delete-coa')?.addEventListener('click', () => {
   if (_selectedCoa.size === 0) return;
   const count = _selectedCoa.size;
-  if (!confirm(`Hapus ${count} akun COA terpilih?`)) return;
+  if (!confirm(t('coa.confirm_batch_del', { count }))) return;
   try {
     const current = getMaster().coaList;
     const indices = current.map((item, index) => _selectedCoa.has(String(item.code)) ? index : -1).filter(index => index >= 0);
     const deleted = batchDeleteCoa(indices);
     _selectedCoa.clear();
     renderConfigPage();
-    showToast(`${deleted} akun COA berhasil dihapus`, 'success');
+    showToast(t('coa.toast_batch_del', { count: deleted }), 'success');
   } catch (err) {
-    showToast('Gagal menghapus: ' + err.message, 'error');
+    showToast(err.message, 'error');
   }
 });
 
@@ -466,7 +468,7 @@ document.getElementById('btn-add-coa').addEventListener('click', () => {
   document.getElementById('coa-code').value = '';
   document.getElementById('coa-name').value = '';
   document.getElementById('coa-category').value = '';
-  document.getElementById('modal-coa-title').textContent = 'Tambah COA';
+  document.getElementById('modal-coa-title').textContent = t('coa.modal_add');
   openModal('modal-coa');
 });
 
@@ -481,21 +483,21 @@ document.getElementById('tbody-coa').addEventListener('click', e => {
     document.getElementById('coa-code').value = c.code;
     document.getElementById('coa-name').value = c.name;
     document.getElementById('coa-category').value = c.category || '';
-    document.getElementById('modal-coa-title').textContent = 'Edit COA';
+    document.getElementById('modal-coa-title').textContent = t('coa.modal_edit');
     openModal('modal-coa');
   } else if (btn.dataset.action === 'del-coa') {
     const c = m.coaList[idx];
     const sys = getSystemCodes(m);
     if ([sys.unauth, sys.umum, sys.expense].includes(c.code)) {
-      showToast(`COA ${c.code} dipetakan sebagai akun default sistem — ubah dulu pemetaan di "Akun Default Sistem"`, 'error');
+      showToast(t('coa.err_mapped', { code: c.code }), 'error');
       return;
     }
-    if (confirm(`Hapus COA ${c.code} - ${c.name}?`)) {
+    if (confirm(t('coa.confirm_del', { code: c.code, name: c.name }))) {
       try {
         deleteCoa(idx);
         _selectedCoa.delete(String(c.code));
         renderConfigPage();
-        showToast('COA berhasil dihapus', 'success');
+        showToast(t('coa.toast_del'), 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -507,7 +509,7 @@ document.getElementById('btn-save-coa').addEventListener('click', () => {
   const code = sanitizeCoaCode(document.getElementById('coa-code').value);
   const name = sanitizeInputText(document.getElementById('coa-name').value, 120);
   const category = sanitizeInputText(document.getElementById('coa-category').value, 50) || 'UMUM';
-  if (!code || !name) { showToast('Kode Akun (angka) dan Nama Akun wajib diisi dengan benar', 'error'); return; }
+  if (!code || !name) { showToast(t('coa.err_required'), 'error'); return; }
 
   const idx = document.getElementById('coa-edit-idx').value;
   try {
@@ -518,7 +520,7 @@ document.getElementById('btn-save-coa').addEventListener('click', () => {
     }
     closeModal('modal-coa');
     renderConfigPage();
-    showToast('COA berhasil disimpan', 'success');
+    showToast(t('coa.toast_saved'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -538,11 +540,11 @@ function renderProgramTable(m) {
       <td><code>${esc(p.tailCode || '-')}</code></td>
       <td class="text-xs text-muted">${esc((p.keywords || []).slice(0, 3).join(', '))}${hiddenBadge}</td>
       <td>
-        <button class="btn-icon-sm" data-action="edit-prog" data-idx="${i}" title="Edit"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-prog" data-idx="${i}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+        <button class="btn-icon-sm" data-action="edit-prog" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-prog" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="7" class="empty-state">Belum ada program.</td></tr>';
+  }).join('') || `<tr><td colspan="7" class="empty-state">${esc(t('prog.empty'))}</td></tr>`;
 
   updateProgramSelectionUI();
 }
@@ -575,16 +577,16 @@ document.getElementById('tbody-program')?.addEventListener('change', e => {
 document.getElementById('btn-batch-delete-program')?.addEventListener('click', () => {
   if (_selectedPrograms.size === 0) return;
   const count = _selectedPrograms.size;
-  if (!confirm(`Hapus ${count} program terpilih?`)) return;
+  if (!confirm(t('prog.confirm_batch_del', { count }))) return;
   try {
     const current = getMaster().programs;
     const indices = current.map((item, index) => _selectedPrograms.has(item.id) ? index : -1).filter(index => index >= 0);
     const deleted = batchDeletePrograms(indices);
     _selectedPrograms.clear();
     renderConfigPage();
-    showToast(`${deleted} program berhasil dihapus`, 'success');
+    showToast(t('prog.toast_batch_del', { count: deleted }), 'success');
   } catch (err) {
-    showToast('Gagal menghapus: ' + err.message, 'error');
+    showToast(err.message, 'error');
   }
 });
 
@@ -600,8 +602,8 @@ function populateProgramCoaSelect(selectedCoa = '', selectedParentCoa = '') {
     textId: 'text-program-coa',
     hiddenInputId: 'program-coa',
     currentValue: defaultCoa,
-    placeholder: 'Pilih Akun COA...',
-    emptyText: 'Tidak ada akun COA yang cocok',
+    placeholder: t('syscoa.select_ph'),
+    emptyText: t('common.no_matching_coa'),
     getItems: () => m.coaList.map(c => ({ value: c.code, label: c.name, badge: c.code }))
   });
 
@@ -614,10 +616,10 @@ function populateProgramCoaSelect(selectedCoa = '', selectedParentCoa = '') {
     textId: 'text-program-parent-coa',
     hiddenInputId: 'program-parent-coa',
     currentValue: selectedParentCoa || '',
-    placeholder: '-- Tanpa Induk / Berdiri Sendiri --',
-    emptyText: 'Tidak ada akun COA yang cocok',
+    placeholder: t('prog.parent_ph'),
+    emptyText: t('common.no_matching_coa'),
     getItems: () => [
-      { value: '', label: '-- Tanpa Induk / Berdiri Sendiri --' },
+      { value: '', label: t('prog.parent_ph') },
       ...m.coaList.map(c => ({ value: c.code, label: c.name, badge: c.code }))
     ]
   });
@@ -627,7 +629,7 @@ document.getElementById('btn-add-program').addEventListener('click', () => {
   document.getElementById('program-edit-idx').value = '';
   ['program-id','program-name','program-tail','program-keywords','program-desc'].forEach(id => document.getElementById(id).value = '');
   populateProgramCoaSelect('', '');
-  document.getElementById('modal-program-title').textContent = 'Tambah Program';
+  document.getElementById('modal-program-title').textContent = t('prog.modal_add');
   openModal('modal-program');
 });
 
@@ -645,14 +647,14 @@ document.getElementById('tbody-program').addEventListener('click', e => {
     document.getElementById('program-keywords').value = (p.keywords || []).join(';');
     document.getElementById('program-desc').value = p.description || '';
     populateProgramCoaSelect(p.coaCode, p.parentCoaCode || '');
-    document.getElementById('modal-program-title').textContent = 'Edit Program';
+    document.getElementById('modal-program-title').textContent = t('prog.modal_edit');
     openModal('modal-program');
   } else if (btn.dataset.action === 'del-prog') {
-    if (confirm(`Hapus program "${m.programs[idx].name}"?`)) {
+    if (confirm(t('prog.confirm_del', { name: m.programs[idx].name }))) {
       deleteProgram(idx);
       _selectedPrograms.delete(m.programs[idx].id);
       renderConfigPage();
-      showToast('Program berhasil dihapus', 'success');
+      showToast(t('prog.toast_del'), 'success');
     }
   }
 });
@@ -662,7 +664,7 @@ document.getElementById('btn-analyze-keywords')?.addEventListener('click', async
   const master = getMaster();
   const settings = master.settings;
   if (settings.aiMode !== 'LOCAL_OLLAMA' && !settings.aiApiKey) {
-    showToast('API Key AI belum diisi. Membuka tab Pengaturan AI...', 'error', 4500);
+    showToast(t('prog.kw_need_key'), 'error', 4500);
     const aiSubtab = document.querySelector('.subtab[data-tab="ai"]');
     if (aiSubtab) aiSubtab.click();
     return;
@@ -671,18 +673,18 @@ document.getElementById('btn-analyze-keywords')?.addEventListener('click', async
   const originalHtml = btn ? btn.innerHTML : '';
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-accent"></i> <span class="btn-text">Menganalisis...</span>';
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-accent"></i> <span class="btn-text">${esc(t('upload.processing'))}</span>`;
   }
-  showToast('Sedang menganalisis keyword & mendeteksi kolisi dengan AI...', 'info', 4000);
+  showToast(t('prog.kw_analyzing'), 'info', 4000);
 
   try {
     const { generateKeywordSuggestions } = await import('./engine/keyword_generator.js');
     const suggestions = await generateKeywordSuggestions(master, settings);
-    showToast('Analisis selesai! Menampilkan hasil review.', 'success', 3000);
+    showToast(t('prog.kw_done'), 'success', 3000);
     showKeywordReviewModal(master, suggestions);
   } catch (err) {
-    console.error('Error analisis keyword AI:', err);
-    showToast('Gagal menganalisis keyword: ' + err.message, 'error', 6000);
+    console.error('Error keyword analysis AI:', err);
+    showToast(t('prog.kw_fail', { msg: err.message }), 'error', 6000);
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -691,7 +693,7 @@ document.getElementById('btn-analyze-keywords')?.addEventListener('click', async
   }
 });
 
-// Terapkan keyword suggestions button
+// Apply keyword suggestions button
 let _keywordSuggestionsMemory = null;
 document.getElementById('btn-apply-keyword-suggestions')?.addEventListener('click', async () => {
   const master = getMaster();
@@ -701,7 +703,7 @@ document.getElementById('btn-apply-keyword-suggestions')?.addEventListener('clic
     catch { suggestions = {}; }
   }
   if (!suggestions.variants || suggestions.variants.length === 0) {
-    showToast('Tidak ada saran untuk diterapkan', 'error');
+    showToast(t('prog.kw_none'), 'error');
     return;
   }
   for (const v of suggestions.variants || []) {
@@ -717,13 +719,13 @@ document.getElementById('btn-apply-keyword-suggestions')?.addEventListener('clic
   updateMaster({ programs: master.programs });
   closeModal('modal-keyword-review');
   renderConfigPage();
-  showToast('Saran keyword diterapkan', 'success');
+  showToast(t('prog.kw_applied'), 'success');
 });
 
 document.getElementById('btn-save-program').addEventListener('click', () => {
   const id = sanitizeSlug(document.getElementById('program-id').value, 50);
   const name = sanitizeInputText(document.getElementById('program-name').value, 120);
-  if (!id || !name) { showToast('ID dan Nama Program wajib diisi dengan benar', 'error'); return; }
+  if (!id || !name) { showToast(t('prog.err_required'), 'error'); return; }
   const coaCode = sanitizeCoaCode(document.getElementById('program-coa').value) || 0;
   const tailCode = sanitizeInputText(document.getElementById('program-tail').value, 10);
   const keywords = document.getElementById('program-keywords').value.split(/[;,]/).map(k => sanitizeInputText(k, 50)).filter(Boolean);
@@ -739,7 +741,7 @@ document.getElementById('btn-save-program').addEventListener('click', () => {
     }
     closeModal('modal-program');
     renderConfigPage();
-    showToast('Program berhasil disimpan', 'success');
+    showToast(t('prog.toast_saved'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -842,11 +844,11 @@ function renderDonorTable(m) {
       <td>${esc(d.phone || '-')}</td>
       <td class="text-xs">${esc(prog ? prog.name : 'Umum')}</td>
       <td>
-        <button class="btn-icon-sm" data-action="edit-donor" data-idx="${i}" title="Edit"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-donor" data-idx="${i}" title="Hapus"><i class="fa-solid fa-trash"></i></button>
+        <button class="btn-icon-sm" data-action="edit-donor" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-donor" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="5" class="empty-state">Belum ada donatur tetap.</td></tr>';
+  }).join('') || `<tr><td colspan="5" class="empty-state">${esc(t('donor.empty'))}</td></tr>`;
 
   updateDonorSelectionUI();
 }
@@ -879,16 +881,16 @@ document.getElementById('tbody-donor')?.addEventListener('change', e => {
 document.getElementById('btn-batch-delete-donor')?.addEventListener('click', () => {
   if (_selectedDonors.size === 0) return;
   const count = _selectedDonors.size;
-  if (!confirm(`Hapus ${count} donatur terpilih?`)) return;
+  if (!confirm(t('donor.confirm_batch_del', { count }))) return;
   try {
     const current = getMaster().donors;
     const indices = current.map((item, index) => _selectedDonors.has(item.id) ? index : -1).filter(index => index >= 0);
     const deleted = batchDeleteDonors(indices);
     _selectedDonors.clear();
     renderConfigPage();
-    showToast(`${deleted} donatur berhasil dihapus`, 'success');
+    showToast(t('donor.toast_batch_del', { count: deleted }), 'success');
   } catch (err) {
-    showToast('Gagal menghapus: ' + err.message, 'error');
+    showToast(err.message, 'error');
   }
 });
 
@@ -903,14 +905,14 @@ function populateDonorProgramSelect(selectedId = '') {
     textId: 'text-donor-program',
     hiddenInputId: 'donor-program',
     currentValue: selectedId || '',
-    placeholder: '-- Donasi Umum / Tanpa Program --',
-    emptyText: 'Tidak ada program yang cocok',
+    placeholder: t('donor.prog_ph'),
+    emptyText: t('common.no_matching_coa'),
     getItems: () => [
-      { value: '', label: '-- Donasi Umum / Tanpa Program --' },
+      { value: '', label: t('donor.prog_ph') },
       ...m.programs.map(p => ({
         value: p.id,
         label: p.name,
-        badge: p.tailCode ? 'Ekor ' + p.tailCode : ''
+        badge: p.tailCode ? t('layer.CAMPAIGN_TAIL') + ' ' + p.tailCode : ''
       }))
     ]
   });
@@ -921,7 +923,7 @@ document.getElementById('btn-add-donor').addEventListener('click', () => {
   document.getElementById('donor-name').value = '';
   document.getElementById('donor-phone').value = '';
   populateDonorProgramSelect('');
-  document.getElementById('modal-donor-title').textContent = 'Tambah Donatur';
+  document.getElementById('modal-donor-title').textContent = t('donor.modal_add');
   openModal('modal-donor');
 });
 
@@ -936,21 +938,21 @@ document.getElementById('tbody-donor').addEventListener('click', e => {
     document.getElementById('donor-name').value = d.name;
     document.getElementById('donor-phone').value = d.phone || '';
     populateDonorProgramSelect(d.defaultProgramId || '');
-    document.getElementById('modal-donor-title').textContent = 'Edit Donatur';
+    document.getElementById('modal-donor-title').textContent = t('donor.modal_edit');
     openModal('modal-donor');
   } else if (btn.dataset.action === 'del-donor') {
-    if (confirm(`Hapus donatur "${m.donors[idx].name}"?`)) {
+    if (confirm(t('donor.confirm_del', { name: m.donors[idx].name }))) {
       deleteDonor(idx);
         _selectedDonors.delete(m.donors[idx].id);
       renderConfigPage();
-      showToast('Donatur berhasil dihapus', 'success');
+      showToast(t('donor.toast_del'), 'success');
     }
   }
 });
 
 document.getElementById('btn-save-donor').addEventListener('click', () => {
   const name = sanitizeInputText(document.getElementById('donor-name').value, 100);
-  if (!name) { showToast('Nama Donatur wajib diisi', 'error'); return; }
+  if (!name) { showToast(t('donor.err_required'), 'error'); return; }
   const phone = sanitizePhone(document.getElementById('donor-phone').value, 25);
   const defaultProgramId = sanitizeSlug(document.getElementById('donor-program').value, 50);
   const idx = document.getElementById('donor-edit-idx').value;
@@ -963,7 +965,7 @@ document.getElementById('btn-save-donor').addEventListener('click', () => {
     }
     closeModal('modal-donor');
     renderConfigPage();
-    showToast('Donatur berhasil disimpan', 'success');
+    showToast(t('donor.toast_saved'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -977,11 +979,11 @@ function renderAliasList(m) {
     const isChecked = _selectedAliases.has(selectionKey);
     return `
     <div class="alias-item">
-      <input type="checkbox" class="alias-row-checkbox" data-key="${esc(selectionKey)}" aria-label="Pilih alias ${esc(a)}" ${isChecked ? 'checked' : ''}>
+      <input type="checkbox" class="alias-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(a)}" ${isChecked ? 'checked' : ''}>
       <span>${esc(a)}</span>
-      <button class="btn-icon-sm text-danger ms-auto" data-action="del-alias" data-idx="${i}" title="Hapus"><i class="fa-solid fa-xmark"></i></button>
+      <button class="btn-icon-sm text-danger ms-auto" data-action="del-alias" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-xmark"></i></button>
     </div>`;
-  }).join('') || '<div class="text-muted text-xs p-3">Belum ada alias.</div>';
+  }).join('') || `<div class="text-muted text-xs p-3">${esc(t('alias.empty'))}</div>`;
 
   updateAliasSelectionUI();
 }
@@ -1001,28 +1003,28 @@ document.getElementById('alias-list')?.addEventListener('change', e => {
 document.getElementById('btn-batch-delete-alias')?.addEventListener('click', () => {
   if (_selectedAliases.size === 0) return;
   const count = _selectedAliases.size;
-  if (!confirm(`Hapus ${count} alias terpilih?`)) return;
+  if (!confirm(t('alias.confirm_batch_del', { count }))) return;
   try {
     const current = getMaster().companyAliases || [];
     const indices = current.map((item, index) => _selectedAliases.has(item.toLocaleLowerCase('id-ID')) ? index : -1).filter(index => index >= 0);
     const deleted = batchDeleteAliases(indices);
     _selectedAliases.clear();
     renderConfigPage();
-    showToast(`${deleted} alias berhasil dihapus`, 'success');
+    showToast(t('alias.toast_batch_del', { count: deleted }), 'success');
   } catch (err) {
-    showToast('Gagal menghapus: ' + err.message, 'error');
+    showToast(err.message, 'error');
   }
 });
 
 document.getElementById('btn-add-alias').addEventListener('click', () => {
-  const val = prompt('Masukkan alias/nama lembaga yang akan disaring dari label mutasi:');
+  const val = prompt(t('alias.prompt'));
   if (!val) return;
   const clean = sanitizeInputText(val, 100);
   if (!clean) return;
   try {
     addAlias(clean);
     renderConfigPage();
-    showToast(`Alias "${clean}" berhasil ditambahkan`, 'success');
+    showToast(t('alias.toast_added', { name: clean }), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1037,7 +1039,7 @@ document.getElementById('alias-list').addEventListener('click', e => {
     deleteAlias(idx);
     _selectedAliases.delete(aliasKey);
     renderConfigPage();
-    showToast('Alias dihapus', 'success');
+    showToast(t('alias.toast_del'), 'success');
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1049,14 +1051,16 @@ function renderAiSettings(m) {
   const currentMode = s.aiMode || 'OFF';
   const summary = document.getElementById('ai-config-summary');
   if (summary) {
-    const isCloud = currentMode === 'GEMINI' || currentMode === 'OPENAI';
     const ready = currentMode === 'OFF' || currentMode === 'LOCAL_OLLAMA' || Boolean(s.aiApiKey);
-    summary.innerHTML = `
-      <div><span>Status</span><strong class="${ready ? 'text-emerald' : 'text-warning'}">${currentMode === 'OFF' ? 'AI nonaktif · Layer 0–4' : ready ? 'Siap digunakan' : 'API key belum diisi'}</strong></div>
-      <div><span>Provider / model</span><strong>${esc(currentMode)} · ${currentMode === 'OFF' ? '—' : esc(resolveAiModel(s))}</strong></div>
-      <div><span>Konfigurasi</span><strong>Schema v${esc(m.schemaVersion || 1)} · ambang ${Number(s.confidenceThreshold ?? 0.8).toFixed(2)}</strong></div>
-      <div><span>Data keluar</span><strong>${currentMode === 'OFF' || currentMode === 'LOCAL_OLLAMA' ? 'Tidak ke provider cloud' : 'Label belum terpetakan + master program'}</strong></div>
-      ${isCloud ? '<p>Daftar donatur dan API key tidak disertakan dalam backup atau prompt klasifikasi.</p>' : ''}`;
+    const model = resolveAiModel(s);
+    const threshold = Number(s.confidenceThreshold ?? 0.8).toFixed(2);
+    if (currentMode === 'OFF') {
+      summary.innerHTML = `<i class="fa-solid fa-circle-info text-muted"></i> <span>${t('ai.summary_off')}</span>`;
+    } else if (ready) {
+      summary.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> <span>${t('ai.summary_ready', { provider: esc(currentMode), model: esc(model), threshold })}</span>`;
+    } else {
+      summary.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-warning"></i> <span>${t('ai.summary_missing_key', { provider: esc(currentMode) })}</span>`;
+    }
   }
   document.getElementById('ai-mode').value = currentMode;
   document.getElementById('ai-model-name').value = s.aiModelName || '';
@@ -1074,7 +1078,7 @@ function renderAiSettings(m) {
     hiddenInputId: 'ai-mode',
     currentValue: currentMode,
     getItems: () => [
-      { value: 'OFF', label: 'OFF (Layer 0–4 saja)' },
+      { value: 'OFF', label: t('ai.off_label') },
       { value: 'GEMINI', label: 'GEMINI (Google AI)', badge: 'Google' },
       { value: 'OPENAI', label: 'OPENAI (GPT)', badge: 'OpenAI' },
       { value: 'LOCAL_OLLAMA', label: 'LOCAL OLLAMA', badge: 'Local' }
@@ -1118,7 +1122,7 @@ document.getElementById('btn-save-ai').addEventListener('click', () => {
   const orgName = sanitizeInputText(document.getElementById('org-name').value, 120);
   updateMaster({ settings: { ...getMaster().settings, aiMode, aiModelName, aiApiKey, ollamaEndpoint, confidenceThreshold, orgName } });
   clearAiCache();
-  showToast('Pengaturan AI berhasil disimpan', 'success');
+  showToast(t('ai.toast_saved'), 'success');
 });
 
 document.getElementById('btn-test-ai')?.addEventListener('click', async () => {
@@ -1128,20 +1132,25 @@ document.getElementById('btn-test-ai')?.addEventListener('click', async () => {
   const ollamaEndpoint = document.getElementById('ollama-endpoint').value.trim();
   
   if (aiMode === 'OFF') {
-    showToast('Pilih provider AI (GEMINI / OPENAI / LOCAL OLLAMA) terlebih dahulu.', 'error');
+    showToast(t('ai.toast_pick_provider'), 'error');
     return;
   }
 
   const btn = document.getElementById('btn-test-ai');
   const originalHtml = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menguji...';
+  btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${esc(t('upload.processing'))}`;
   
   try {
     const res = await testAIConnection({ aiMode, aiModelName, aiApiKey, ollamaEndpoint });
-    showToast(`✅ Koneksi AI Berhasil! [${res.provider} | ${res.model}] Latency: ${res.latency}ms. Hasil uji: ${res.programId || 'Program Terdeteksi'} (COA ${res.coa})`, 'success', 5000);
+    showToast(t('ai.toast_test_ok', {
+      provider: res.provider,
+      model: res.model,
+      latency: res.latency,
+      result: `${res.programId || 'OK'} (COA ${res.coa})`
+    }), 'success', 5000);
   } catch (err) {
-    showToast(`❌ Uji Koneksi Gagal: ${err.message}`, 'error', 6000);
+    showToast(t('ai.toast_test_fail', { msg: err.message }), 'error', 6000);
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
@@ -1426,9 +1435,9 @@ function handleSaveSystemCoa() {
       expenseName
     });
     renderConfigPage();
-    showToast('Akun default sistem berhasil disimpan & disinkronkan ke tabel COA', 'success');
+    showToast(t('sys.toast_saved'), 'success');
   } catch (err) {
-    showToast('Gagal menyimpan akun sistem: ' + err.message, 'error');
+    showToast(t('sys.toast_fail', { msg: err.message }), 'error');
   }
 }
 
@@ -1441,17 +1450,17 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = 'ziswaf-config.json'; a.click();
   URL.revokeObjectURL(url);
-  showToast('Config JSON diekspor', 'success');
+  showToast(t('backup.toast_exported'), 'success');
 });
 
 document.getElementById('btn-restore-auto-backup')?.addEventListener('click', () => {
-  if (!confirm('Pulihkan backup otomatis terakhir dan ganti konfigurasi aktif?')) return;
+  if (!confirm(t('backup.confirm_restore'))) return;
   try {
     restoreLastConfigBackup();
     renderConfigPage();
-    showToast('Backup otomatis terakhir berhasil dipulihkan', 'success');
+    showToast(t('backup.toast_restored'), 'success');
   } catch (error) {
-    showToast('Gagal memulihkan backup: ' + error.message, 'error');
+    showToast(t('backup.toast_restore_fail', { msg: error.message }), 'error');
   }
 });
 
@@ -1583,10 +1592,10 @@ document.getElementById('input-import-json')?.addEventListener('change', async e
 });
 
 document.getElementById('btn-reset-defaults').addEventListener('click', () => {
-  if (!confirm('Reset semua konfigurasi ke default? Perubahan akan hilang.')) return;
+  if (!confirm(t('backup.confirm_reset'))) return;
   resetToDefaults();
   renderConfigPage();
-  showToast('Konfigurasi direset ke default', 'success');
+  showToast(t('backup.toast_reset'), 'success');
 });
 
 // ─── UPLOAD PAGE ──────────────────────────────────────────────────────────────
@@ -1608,24 +1617,25 @@ function setupDropzone() {
 async function handleFileSelected(file) {
   if (getRowCount() > 0) {
     try {
-      showToast(`Memeriksa ${file.name} sebelum digabungkan…`, 'info');
+      showToast(t('sys.checking_file', { name: file.name }), 'info');
       const parsed = await parseBankStatement(new Uint8Array(await file.arrayBuffer()), file.name);
-      if (!parsed?.length) throw new Error('Tidak ada data yang dapat dibaca.');
-      if (parsed.length > MAX_SESSION_ROWS) throw new Error(`Berkas berisi ${parsed.length} baris dan melampaui batas ${MAX_SESSION_ROWS.toLocaleString('id-ID')}.`);
+      if (!parsed?.length) throw new Error(t('upload.no_data'));
+      if (parsed.length > MAX_SESSION_ROWS) throw new Error(t('upload.too_many_rows', { max: MAX_SESSION_ROWS.toLocaleString(), count: parsed.length }));
       const preview = previewMergeRows(parsed);
       _pendingFile = file;
       _pendingParsedRows = parsed;
-      document.getElementById('rm-existing-count').textContent = getRowCount();
+      const promptEl = document.getElementById('rm-prompt-text');
+      if (promptEl) promptEl.innerHTML = t('modal.rm_prompt', { count: getRowCount() });
       document.getElementById('rm-file-name').textContent = file.name;
-      document.getElementById('rm-incoming-count').textContent = preview.incoming.toLocaleString('id-ID');
-      document.getElementById('rm-new-count').textContent = preview.added.toLocaleString('id-ID');
-      document.getElementById('rm-duplicate-count').textContent = preview.duplicates.toLocaleString('id-ID');
-      document.getElementById('rm-projected-count').textContent = preview.projectedTotal.toLocaleString('id-ID');
+      document.getElementById('rm-incoming-count').textContent = preview.incoming.toLocaleString();
+      document.getElementById('rm-new-count').textContent = preview.added.toLocaleString();
+      document.getElementById('rm-duplicate-count').textContent = preview.duplicates.toLocaleString();
+      document.getElementById('rm-projected-count').textContent = preview.projectedTotal.toLocaleString();
       openModal('modal-replace-merge');
     } catch (error) {
       _pendingFile = null;
       _pendingParsedRows = null;
-      showToast('Gagal membaca berkas: ' + error.message, 'error');
+      showToast(error.message, 'error');
     }
   } else {
     processFile(file, false);
@@ -1645,168 +1655,24 @@ document.getElementById('btn-merge-file').addEventListener('click', () => {
   _pendingParsedRows = null;
 });
 
-const LAYER_LABELS = {
-  EXPENSE: 'Beban', CAMPAIGN_TAIL: 'Kode Ekor', DONATUR_TETAP: 'Donatur Tetap',
-  KEYWORD: 'Keyword', AI_SEMANTIC: 'AI', UNAUTHORIZED_FALLBACK: 'Unauthorized', MANUAL_OVERRIDE: 'Manual',
-  ORG_ALIAS: 'Yayasan'
-};
-
-const TUTORIAL_CONTENT = {
-  coa: {
-    title: 'Cara Kerja — COA (Chart of Accounts)',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-circle-info text-accent"></i>
-        <span>Daftar akun buku besar syariah yang digunakan untuk mengelompokkan mutasi bank secara sistematis.</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-check text-emerald"></i>
-          <div><strong>NO AKUN & NAMA AKUN</strong> wajib diisi, unik, dan tidak boleh kosong.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-shield-halved text-accent"></i>
-          <div><strong>3 Akun Default Sistem</strong> (<span class="badge badge-expense text-xs">Beban</span> <span class="coa-dropdown-badge">{{expense}}</span>, <span class="badge badge-donatur-tetap text-xs">Infak Umum</span> <span class="coa-dropdown-badge">{{umum}}</span>, <span class="badge badge-unauthorized-fallback text-xs">Unauthorized</span> <span class="coa-dropdown-badge">{{unauth}}</span>) tidak bisa dihapus karena digunakan langsung oleh mesin klasifikasi — namun pengubahan nama akun tetap diperbolehkan.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-tags text-warning"></i>
-          <div>Lalu lintas transaksi yang masuk ke akun ini secara visual ditandai dengan badge status <span class="badge badge-expense text-xs">Beban</span> / <span class="badge badge-donatur-tetap text-xs">Infak Umum</span> / <span class="badge badge-unauthorized-fallback text-xs">Unauthorized</span>.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-file-excel text-emerald"></i>
-          <div>Impor massal dapat dilakukan via file Excel/CSV (unduh via tombol <strong>Template</strong> untuk contoh format), atau tambahkan akun baru melalui tombol <strong>Tambah COA</strong>.</div>
-        </li>
-      </ul>`
-  },
-  program: {
-    title: 'Cara Kerja — Program',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-circle-info text-accent"></i>
-        <span>Program penyaluran ZISWAF (zakat, infak, wakaf, kemanusiaan) yang menjadi tujuan alokasi mutasi.</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-check text-emerald"></i>
-          <div><strong>ID Program & NAMA PROGRAM</strong> wajib diisi unik. Setiap program mengikat ke satu akun <strong>COA tujuan</strong>.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-crosshairs text-accent"></i>
-          <div>Program menjadi target klasifikasi otomatis pada <strong>Layer 2</strong> (pencocokan 3-digit kode ekor nominal) dan <strong>Layer 4</strong> (kata kunci / keyword).</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-sitemap text-cyan"></i>
-          <div><strong>Kategori Induk</strong> dapat diatur untuk membuat hierarki pelaporan program (mis. turunan program zakat / infak).</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-triangle-exclamation text-warning"></i>
-          <div>Hindari menghapus program yang sudah digunakan dalam transaksi berjalan — alokasinya dapat disesuaikan lewat koreksi baris di Dashboard.</div>
-        </li>
-      </ul>`
-  },
-  donor: {
-    title: 'Cara Kerja — Donatur',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-circle-info text-accent"></i>
-        <span>Donatur tetap yang dikenali otomatis dari nama pengirim pada mutasi bank (Layer 3).</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-id-card text-accent"></i>
-          <div>Isi <strong>NAMA</strong> pengirim persis seperti yang biasa tertera di mutasi bank agar dapat dideteksi secara presisi.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-bullseye text-emerald"></i>
-          <div>Setiap donatur dapat diikat ke <strong>Program Rutin</strong> dan <strong>Default COA</strong> (umumnya Infak Umum <span class="coa-dropdown-badge">{{umum}}</span>).</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-arrows-split-up-and-left text-cyan"></i>
-          <div>Jika nama pengirim cocok namun tanpa keterangan program khusus, mutasi otomatis dialokasikan ke Program Rutin donatur tersebut.</div>
-        </li>
-      </ul>`
-  },
-  alias: {
-    title: 'Cara Kerja — Alias Yayasan',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-circle-info text-accent"></i>
-        <span>Nama lembaga atau yayasan yang disaring dari teks mutasi agar tidak memicu deteksi keliru (false-positive).</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-filter text-accent"></i>
-          <div>Masukkan variasi nama lembaga Anda (mis. <span class="coa-dropdown-badge">YAYASAN AMIL ZAKAT</span>) — sistem akan membersihkannya dari label mutasi sebelum klasifikasi program.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-building text-cyan"></i>
-          <div>Jika mutasi <strong>hanya berisi nama lembaga</strong> tanpa keterangan apapun, otomatis dialokasikan ke <strong>Infak Umum</strong> <span class="coa-dropdown-badge">{{umum}}</span> (Layer Yayasan), bukan Unauthorized.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-arrow-right-long text-emerald"></i>
-          <div>Jika masih terdapat teks keterangan lain setelah penyaringan nama lembaga, transaksi akan diproses ke layer klasifikasi berikutnya secara normal.</div>
-        </li>
-      </ul>`
-  },
-  ai: {
-    title: 'Cara Kerja — Pengaturan AI (Layer 5)',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-wand-magic-sparkles text-accent"></i>
-        <span>Layer 5: pencocokan semantik cerdas menggunakan model bahasa AI untuk mutasi yang belum terdeteksi Layer 0–4.</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-microchip text-accent"></i>
-          <div><strong>Pilihan Mode AI</strong>: <span class="coa-dropdown-badge">GEMINI</span> (Google AI), <span class="coa-dropdown-badge">OPENAI</span> (GPT), <span class="coa-dropdown-badge">LOCAL OLLAMA</span> (100% lokal & privat), atau <span class="coa-dropdown-badge">OFF</span>.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-sliders text-cyan"></i>
-          <div><strong>Confidence Threshold</strong>: batas keyakinan minimum (default dan minimum <span class="coa-dropdown-badge">0.80</span>) agar alokasi AI disetujui; jika di bawah itu, otomatis dialihkan ke status Unauthorized untuk review manual.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-stopwatch text-warning"></i>
-          <div><strong>Timeout 60 detik dengan satu percobaan ulang</strong> — kegagalan provider atau respons rusak masuk karantina dengan alasan yang dapat ditinjau, tanpa menebak alokasi.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-lock text-emerald"></i>
-          <div><strong>Privasi AI</strong>: API Key tersimpan di browser lokal dan ikut masuk ke berkas backup JSON agar konfigurasi dapat dipulihkan utuh. Simpan berkas backup secara pribadi. Saat AI cloud aktif, hanya keterangan transaksi yang belum terpetakan dan master program yang dikirim langsung ke endpoint resmi pilihan Anda; daftar donatur tidak dikirim.</div>
-        </li>
-      </ul>`
-  },
-  backup: {
-    title: 'Cara Kerja — Backup & Pulih',
-    html: `
-      <div class="tut-intro">
-        <i class="fa-solid fa-circle-info text-accent"></i>
-        <span>Simpan dan pulihkan seluruh master data (COA, Program, Donatur, dan Alias) secara aman kapan saja.</span>
-      </div>
-      <ul class="tut-list">
-        <li>
-          <i class="fa-solid fa-file-export text-accent"></i>
-          <div><strong>Ekspor Config JSON</strong>: unduh seluruh master data, pengaturan AI, dan API key ke satu berkas JSON. Simpan berkas ini secara pribadi karena berisi kredensial.</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-file-import text-cyan"></i>
-          <div><strong>Impor Config JSON</strong>: muat kembali data konfigurasi beserta API key dari berkas JSON (bisa mode gabung atau timpa).</div>
-        </li>
-        <li>
-          <i class="fa-solid fa-rotate-left text-rose"></i>
-          <div><strong>Reset ke Default</strong>: kembalikan semua master data ke setelan bawaan sistem ZISWAFier Lite.</div>
-        </li>
-      </ul>`
-  }
-};
+function getLayerLabel(layer) {
+  const key = `layer.${layer}`;
+  const val = t(key);
+  return val === key ? (layer || '-') : val;
+}
 
 function openTutorial(key) {
-  const c = TUTORIAL_CONTENT[key];
-  if (!c) return;
+  const titleKey = `tut.${key}_title`;
+  const htmlKey = `tut.${key}_html`;
+  const title = t(titleKey);
+  const html = t(htmlKey);
+  if (title === titleKey || html === htmlKey) return;
   const currentSystemCodes = getSystemCodes(getMaster());
-  const currentHtml = c.html
+  const currentHtml = html
     .replaceAll('{{expense}}', String(currentSystemCodes.expense))
     .replaceAll('{{umum}}', String(currentSystemCodes.umum))
     .replaceAll('{{unauth}}', String(currentSystemCodes.unauth));
-  document.getElementById('tutorial-title').textContent = c.title;
+  document.getElementById('tutorial-title').textContent = title;
   document.getElementById('tutorial-body').innerHTML = currentHtml;
   openModal('modal-tutorial');
 }
@@ -1829,10 +1695,10 @@ async function processFile(file, merge, preparedRows = null) {
 
   try {
     const parsed = preparedRows ? [...preparedRows] : await parseBankStatement(new Uint8Array(await file.arrayBuffer()), file.name);
-    if (!parsed?.length) { showToast('Tidak ada data yang dapat dibaca', 'error'); resetUploadUI(); return; }
+    if (!parsed?.length) { showToast(t('upload.no_data'), 'error'); resetUploadUI(); return; }
 
     if (parsed.length > MAX_SESSION_ROWS) {
-      showToast(`Berkas melebihi batas ${MAX_SESSION_ROWS.toLocaleString()} baris per sesi. File ini memiliki ${parsed.length} baris. Pisahkan file terlebih dahulu.`, 'error');
+      showToast(t('upload.too_many_rows', { max: MAX_SESSION_ROWS.toLocaleString(), count: parsed.length }), 'error');
       resetUploadUI(); return;
     }
 
@@ -1843,7 +1709,7 @@ async function processFile(file, merge, preparedRows = null) {
       const p = Math.round((current / total) * 100);
       fill.style.width = p + '%';
       pct.textContent = p + '%';
-      label.textContent = `Memproses ${current} / ${total}`;
+      label.textContent = t('rescan.progress', { done: current, total });
       progressBar?.setAttribute('aria-valuenow', String(p));
       if (counts) {
         Object.keys(counts).forEach(k => {
@@ -1883,13 +1749,18 @@ async function processFile(file, merge, preparedRows = null) {
     pd.classList.remove('hidden');
     document.getElementById('done-text').textContent =
       merge
-        ? `${added} baris baru ditambahkan, ${skipped} duplikat dilewati. Total: ${getRowCount()} transaksi.`
-        : `${classified.length} transaksi berhasil diklasifikasi.`;
+        ? t('upload.toast_done_merge', { added, total: getRowCount() })
+        : t('upload.toast_done_replace', { count: classified.length });
 
-    showToast(`Selesai: ${merge ? added + ' baru ditambahkan' : classified.length + ' transaksi diklasifikasi'}`, 'success');
+    showToast(
+      merge
+        ? t('upload.toast_done_merge', { added, total: getRowCount() })
+        : t('upload.toast_done_replace', { count: classified.length }),
+      'success'
+    );
 
   } catch (err) {
-    showToast('Gagal: ' + err.message, 'error');
+    showToast(err.message, 'error');
     resetUploadUI();
   }
 }
@@ -1920,11 +1791,11 @@ function setupReportPeriodDropdown(currentVal = 'ALL') {
     hiddenInputId: 'report-period-select',
     currentValue: currentVal,
     getItems: () => [
-      { value: 'ALL', label: 'Semua Waktu' },
-      { value: 'THIS_MONTH', label: 'Bulan Ini' },
-      { value: 'LAST_MONTH', label: 'Bulan Lalu' },
-      { value: 'THIS_YEAR', label: 'Tahun Ini' },
-      { value: 'CUSTOM', label: 'Custom Rentang Tanggal...' }
+      { value: 'ALL', label: t('filter.all_time') },
+      { value: 'THIS_MONTH', label: t('filter.this_month') },
+      { value: 'LAST_MONTH', label: t('filter.last_month') },
+      { value: 'THIS_YEAR', label: getLang() === 'id' ? 'Tahun Ini' : 'This Year' },
+      { value: 'CUSTOM', label: t('filter.custom') }
     ],
     onSelect: (val) => {
       _periodFilter = val;
@@ -1951,20 +1822,20 @@ function setupReportCategoryDropdown(currentVal = 'ALL') {
     textId: 'text-report-category',
     hiddenInputId: 'report-category-select',
     currentValue: currentVal,
-    placeholder: 'Semua Kategori & Status',
-    emptyText: 'Tidak ada status yang cocok',
+    placeholder: t('filter.all_cat'),
+    emptyText: t('common.none'),
     getItems: () => {
       const sys = getSystemCodes(getMaster());
       return [
-      { value: 'ALL', label: 'Semua Kategori & Status' },
-      { value: 'UNAUTHORIZED', label: 'Unauthorized (Belum Terpetakan)', badge: String(sys.unauth) },
-      { value: 'KEYWORD', label: 'Kata Kunci (Keyword)', badge: 'Keyword' },
-      { value: 'DONATUR_TETAP', label: 'Donatur Tetap', badge: 'Donatur' },
-      { value: 'CAMPAIGN_TAIL', label: 'Kode Ekor Nominal', badge: 'Ekor' },
-      { value: 'EXPENSE', label: 'Beban / Pengeluaran', badge: String(sys.expense) },
-      { value: 'ORG_ALIAS', label: 'Alias Lembaga / Yayasan', badge: 'Yayasan' },
-      { value: 'AI_SEMANTIC', label: 'Rekomendasi AI', badge: 'AI' },
-      { value: 'MANUAL_OVERRIDE', label: 'Koreksi Manual', badge: 'Manual' }
+      { value: 'ALL', label: t('filter.all_cat') },
+      { value: 'UNAUTHORIZED', label: 'Unauthorized', badge: String(sys.unauth) },
+      { value: 'KEYWORD', label: t('layer.KEYWORD'), badge: t('layer.KEYWORD') },
+      { value: 'DONATUR_TETAP', label: t('layer.DONATUR_TETAP'), badge: t('layer.DONATUR_TETAP') },
+      { value: 'CAMPAIGN_TAIL', label: t('layer.CAMPAIGN_TAIL'), badge: t('layer.CAMPAIGN_TAIL') },
+      { value: 'EXPENSE', label: t('layer.EXPENSE'), badge: String(sys.expense) },
+      { value: 'ORG_ALIAS', label: t('layer.ORG_ALIAS'), badge: t('layer.ORG_ALIAS') },
+      { value: 'AI_SEMANTIC', label: t('layer.AI_SEMANTIC'), badge: 'AI' },
+      { value: 'MANUAL_OVERRIDE', label: t('layer.MANUAL_OVERRIDE'), badge: 'Manual' }
     ];
     },
     onSelect: (val) => {
@@ -1989,10 +1860,10 @@ function setupSearchScopeControl(initialScope = 'ALL') {
   if (!trigger || !menu || !hiddenInput) return;
 
   const SCOPE_CONFIG = {
-    ALL: { label: 'Semua', placeholder: 'Cari keterangan, no COA, akun...', isFiltered: false, title: 'Cakupan: Semua Bidang' },
-    COA: { label: 'No COA', placeholder: 'Cari nomor COA...', isFiltered: true, title: 'Cakupan: Nomor COA' },
-    COA_NAME: { label: 'Nama Akun', placeholder: 'Cari nama akun COA...', isFiltered: true, title: 'Cakupan: Nama Akun COA' },
-    LABEL: { label: 'Keterangan', placeholder: 'Cari keterangan / donatur...', isFiltered: true, title: 'Cakupan: Keterangan / Donatur' }
+    ALL: { label: t('filter.scope_all_short'), placeholder: t('filter.search_ph'), isFiltered: false, title: t('filter.scope_all') },
+    COA: { label: t('filter.scope_coa'), placeholder: t('filter.scope_coa') + '...', isFiltered: true, title: t('filter.scope_coa') },
+    COA_NAME: { label: t('filter.scope_coa_name'), placeholder: t('filter.scope_coa_name') + '...', isFiltered: true, title: t('filter.scope_coa_name') },
+    LABEL: { label: t('filter.scope_label'), placeholder: t('filter.scope_label') + '...', isFiltered: true, title: t('filter.scope_label') }
   };
 
   function updateScopeUI(scope) {
@@ -2194,7 +2065,7 @@ function updateFooterBar(filtered) {
   const expense = filtered.filter(r => r.isExpense || r.rawAmount < 0).reduce((s, r) => s + Math.abs(r.rawAmount), 0);
   document.getElementById('report-total-inflow').textContent = fmtRp(inflow);
   document.getElementById('report-total-outflow').textContent = fmtRp(expense);
-  document.getElementById('report-total-rows').textContent = filtered.length.toLocaleString('id-ID') + ' Baris';
+  document.getElementById('report-total-rows').textContent = t('table.rows_count', { count: filtered.length.toLocaleString() });
 }
 
 // ─── CHARTS ───────────────────────────────────────────────────────────────────
@@ -2218,7 +2089,7 @@ function renderTop5Chart(filtered, master) {
     progMap[pid].count += 1;
   });
   master.programs.forEach(p => { if (progMap[p.id]) progMap[p.id].name = p.name; });
-  if (progMap['__none__']) progMap['__none__'].name = 'Tidak Terprogram';
+  if (progMap['__none__']) progMap['__none__'].name = getLang() === 'id' ? 'Tidak Terprogram' : 'Unassigned';
 
   const top5 = Object.values(progMap).sort((a, b) => b.total - a.total).slice(0, 5);
 
@@ -2228,7 +2099,7 @@ function renderTop5Chart(filtered, master) {
       <span class="legend-dot" style="background:${CHART_COLORS[i]}"></span>
       <span class="legend-name" title="${esc(p.name)}">${esc(p.name.length > 22 ? p.name.slice(0, 22) + '…' : p.name)}</span>
       <span class="legend-val">${fmtRp(p.total)}</span>
-    </div>`).join('') || '<div class="text-muted text-xs">Tidak ada data penerimaan.</div>';
+    </div>`).join('') || `<div class="text-muted text-xs">${esc(t('chart.no_data'))}</div>`;
 
   const canvas = document.getElementById('chart-top5');
   if (!top5.length) {
@@ -2237,7 +2108,7 @@ function renderTop5Chart(filtered, master) {
   }
   if (typeof globalThis.Chart !== 'function') {
     canvas.classList.add('hidden');
-    legendEl.insertAdjacentHTML('beforeend', '<div class="text-muted text-xs mt-2">Grafik visual tidak tersedia; ringkasan angka tetap dapat digunakan.</div>');
+    legendEl.insertAdjacentHTML('beforeend', `<div class="text-muted text-xs mt-2">${esc(t('chart.no_visual'))}</div>`);
     return;
   }
   canvas.classList.remove('hidden');
@@ -2322,7 +2193,7 @@ function renderCatChart(filtered) {
       <span class="legend-dot" style="background:${CHART_COLORS[i]}"></span>
       <span class="legend-name">${esc(name)}</span>
       <span class="legend-val">${grandTotal ? (val / grandTotal * 100).toFixed(1) + '%' : '0%'}</span>
-    </div>`).join('') || '<div class="text-muted text-xs">Tidak ada data penerimaan.</div>';
+    </div>`).join('') || `<div class="text-muted text-xs">${esc(t('chart.no_data'))}</div>`;
 
   const canvas = document.getElementById('chart-cat');
   if (!items.length) {
@@ -2331,7 +2202,7 @@ function renderCatChart(filtered) {
   }
   if (typeof globalThis.Chart !== 'function') {
     canvas.classList.add('hidden');
-    catLegend.insertAdjacentHTML('beforeend', '<div class="text-muted text-xs mt-2">Grafik visual tidak tersedia; ringkasan angka tetap dapat digunakan.</div>');
+    catLegend.insertAdjacentHTML('beforeend', `<div class="text-muted text-xs mt-2">${esc(t('chart.no_visual'))}</div>`);
     return;
   }
   canvas.classList.remove('hidden');
@@ -2372,11 +2243,11 @@ function applyTableMode() {
   if (_tableMode === 'compact') {
     table.classList.add('table-compact-mode');
     table.classList.remove('table-detail-mode');
-    if (textEl) textEl.textContent = 'Ringkas';
+    if (textEl) textEl.textContent = t('table.mode_compact');
   } else {
     table.classList.remove('table-compact-mode');
     table.classList.add('table-detail-mode');
-    if (textEl) textEl.textContent = 'Detail';
+    if (textEl) textEl.textContent = t('table.mode_detail');
   }
 }
 
@@ -2396,7 +2267,7 @@ function renderTable() {
 
   const tbody = document.getElementById('transactions-tbody');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${total === 0 && getRowCount() === 0 ? 'Belum ada data. Upload mutasi bank terlebih dahulu.' : 'Tidak ada data sesuai filter.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${esc(total === 0 && getRowCount() === 0 ? t('table.empty') : t('table.empty_filtered'))}</td></tr>`;
   } else {
     const coaOptions = master.coaList.map(c => `<option value="${c.code}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
     tbody.innerHTML = rows.map((row, i) => {
@@ -2408,7 +2279,7 @@ function renderTable() {
       const isAi = row.matchedLayer === 'AI_SEMANTIC';
       const layerBadge = isAi
         ? `<span class="badge badge-ai-semantic"><i class="fa-solid fa-wand-magic-sparkles"></i> AI</span>`
-        : `<span class="badge badge-${(row.matchedLayer || '').toLowerCase().replace(/_/g, '-')}">${LAYER_LABELS[row.matchedLayer] || row.matchedLayer || '-'}</span>`;
+        : `<span class="badge badge-${(row.matchedLayer || '').toLowerCase().replace(/_/g, '-')}">${esc(getLayerLabel(row.matchedLayer))}</span>`;
       
       const sys = getSystemCodes(master);
       const statusBadge = row.assignedCoa === sys.unauth
@@ -2425,7 +2296,12 @@ function renderTable() {
       const aiDetails = aiEvidence
         ? `\nProvider AI: ${aiEvidence.provider || '-'}\nModel AI: ${aiEvidence.model || '-'}\nStatus AI: ${aiEvidence.status || '-'}`
         : '';
-      const rationaleTooltip = `Layer: ${row.matchedLayer || 'MANUAL'}\nKeyakinan AI: ${row.confidence != null ? (row.confidence * 100).toFixed(0) + '%' : '-'}\nAlasan: ${row.reasoning || '-'}${aiDetails}`;
+      const rationaleTooltip = t('table.tooltip_layer', {
+        layer: row.matchedLayer || 'MANUAL',
+        conf: row.confidence != null ? (row.confidence * 100).toFixed(0) + '%' : '-',
+        reason: row.reasoning || '-',
+        details: aiDetails
+      });
       const labelTooltip = `Keterangan: ${row.rawLabel || '-'}\nPengirim: ${row.extractedSenderName || '-'}`;
       const reasonDisplay = row.reasoning || (row.matchedLayer === 'UNAUTHORIZED_FALLBACK' ? 'Tidak cocok kriteria (Unauthorized)' : '-');
       const senderClean = (row.extractedSenderName || '').trim();
@@ -2489,7 +2365,7 @@ function renderTable() {
   renderPagination(page, totalPages, total, start, end);
   initAllStickyScrollbars();
   document.getElementById('reporting-top-pagination-info').textContent =
-    total ? `Menampilkan ${start}–${end} dari ${total.toLocaleString('id-ID')} transaksi` : '';
+    total ? t('table.page_info', { start, end, total: total.toLocaleString() }) : '';
 
   const allPageSelected = rows.length > 0 && rows.every(r => _selectedIds.has(r.id));
   document.getElementById('report-select-all').checked = allPageSelected;
@@ -2755,7 +2631,7 @@ function updateSelectionBanner() {
 
   if (validCount > 0) {
     banner.classList.remove('hidden');
-    badge.textContent = `${validCount.toLocaleString('id-ID')} transaksi dicentang`;
+    badge.textContent = t('bulk.selected_count', { count: validCount.toLocaleString() });
 
     // Tombol "Infak Umum" & "Rescan 5-Layer" hanya muncul saat memfilter UNAUTHORIZED
     const filter = getFilter();
@@ -2784,7 +2660,7 @@ function showUndoToast(msg) {
   const t = document.createElement('div');
   t.className = 'toast toast-info toast-undo';
   t.id = 'toast-undo';
-  t.innerHTML = `${msg} <button class="btn-undo-inline" id="btn-undo-bulk">Urungkan</button>`;
+  t.innerHTML = `${msg} <button class="btn-undo-inline" id="btn-undo-bulk">${esc(t('bulk.undo'))}</button>`;
   root.appendChild(t);
   document.getElementById('btn-undo-bulk').addEventListener('click', () => {
     if (_undoSnapshot) {
@@ -2798,7 +2674,7 @@ function showUndoToast(msg) {
     if (_undoTimer) clearTimeout(_undoTimer);
     t.remove();
     renderDashboard();
-    showToast('Aksi dibatalkan', 'info');
+    showToast(t('bulk.undone'), 'info');
     _undoSnapshot = null;
   });
   _undoTimer = setTimeout(() => { t.classList.add('fadeout'); setTimeout(() => t.remove(), 300); _undoSnapshot = null; }, 8000);
@@ -2825,7 +2701,7 @@ async function execute5LayerRescan(targetIds = null) {
   }
 
   if (!targetRows.length) {
-    showToast('Hanya transaksi berstatus Unauthorized yang belum diedit manual yang dapat dipindai ulang.', 'info');
+    showToast(t('rescan.only_unauth'), 'info');
     return;
   }
 
@@ -2854,7 +2730,7 @@ async function execute5LayerRescan(targetIds = null) {
     modalProgress.classList.remove('hidden');
     if (rescanFill) rescanFill.style.width = '0%';
     if (rescanPct) rescanPct.textContent = '0%';
-    if (rescanLabel) rescanLabel.textContent = `Memproses 0 / ${targetRows.length}`;
+    if (rescanLabel) rescanLabel.textContent = t('rescan.progress', { done: 0, total: targetRows.length });
     rescanProgressBar?.setAttribute('aria-valuenow', '0');
     ['EXPENSE', 'CAMPAIGN_TAIL', 'DONATUR_TETAP', 'KEYWORD', 'AI_SEMANTIC', 'UNAUTHORIZED_FALLBACK'].forEach(k => {
       const el = document.getElementById(`rescan-lc-${k}`);
@@ -2873,7 +2749,7 @@ async function execute5LayerRescan(targetIds = null) {
       const p = Math.round((current / total) * 100);
       if (rescanFill) rescanFill.style.width = p + '%';
       if (rescanPct) rescanPct.textContent = p + '%';
-      if (rescanLabel) rescanLabel.textContent = `Memproses ${current} / ${total}`;
+      if (rescanLabel) rescanLabel.textContent = t('rescan.progress', { done: current, total });
       rescanProgressBar?.setAttribute('aria-valuenow', String(p));
       if (counts) {
         Object.keys(counts).forEach(k => {
@@ -2915,12 +2791,12 @@ async function execute5LayerRescan(targetIds = null) {
     renderDashboard();
 
     if (promotedCount > 0) {
-      showUndoToast(`✅ Rescan 5-Layer selesai: <b>${promotedCount}</b> dari <b>${targetRows.length}</b> transaksi berhasil terklasifikasi!`);
+      showUndoToast(t('rescan.done_promoted', { promoted: promotedCount, total: targetRows.length }));
     } else {
-      showToast(`Pindai ulang selesai: ${targetRows.length} transaksi belum cocok dengan kata kunci atau program saat ini.`, 'info');
+      showToast(t('rescan.done_none', { total: targetRows.length }), 'info');
     }
   } catch (err) {
-    showToast('Gagal memindai ulang: ' + err.message, 'error');
+    showToast(t('rescan.fail', { msg: err.message }), 'error');
   } finally {
     if (modalProgress) {
       modalProgress.classList.add('hidden');
@@ -2964,7 +2840,7 @@ document.getElementById('btn-bulk-general').addEventListener('click', () => {
   _selectedIds.clear();
   _isGlobalSelected = false;
   renderDashboard();
-  showUndoToast(`${ids.length} transaksi diset ke Infak Umum.`);
+  showUndoToast(t('bulk.toast_general', { count: ids.length }));
 });
 
 document.getElementById('btn-bulk-delete').addEventListener('click', () => {
@@ -2975,7 +2851,7 @@ document.getElementById('btn-bulk-delete').addEventListener('click', () => {
     : [..._selectedIds].filter(id => activeFilteredIdSet.has(id));
   if (!ids.length) return;
 
-  if (!confirm(`Apakah Anda yakin ingin menghapus ${ids.length} transaksi yang dicentang?`)) {
+  if (!confirm(t('bulk.confirm_delete', { count: ids.length }))) {
     return;
   }
 
@@ -2985,7 +2861,7 @@ document.getElementById('btn-bulk-delete').addEventListener('click', () => {
   _selectedIds.clear();
   _isGlobalSelected = false;
   renderDashboard();
-  showUndoToast(`${ids.length} transaksi berhasil dihapus.`);
+  showUndoToast(t('bulk.toast_deleted', { count: ids.length }));
 });
 
 // ─── PAGINATION ───────────────────────────────────────────────────────────────
@@ -3032,15 +2908,15 @@ document.getElementById('btn-export-xlsx').addEventListener('click', () => {
   const rows = _selectedIds.size > 0
     ? activeFiltered.filter(r => _selectedIds.has(r.id))
     : activeFiltered;
-  if (!rows.length) { showToast('Tidak ada data untuk diekspor', 'error'); return; }
+  if (!rows.length) { showToast(t('export.no_data'), 'error'); return; }
   try {
     const bytes = exportOdooExcel(rows);
     const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `jurnal-ziswaf-${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
     URL.revokeObjectURL(url);
-    showToast(`${rows.length} transaksi diekspor ke .xlsx`, 'success');
-  } catch (err) { showToast('Gagal ekspor: ' + err.message, 'error'); }
+    showToast(t('export.xlsx_ok', { count: rows.length }), 'success');
+  } catch (err) { showToast(t('export.fail', { msg: err.message }), 'error'); }
 });
 
 document.getElementById('btn-export-csv2').addEventListener('click', () => {
@@ -3049,15 +2925,15 @@ document.getElementById('btn-export-csv2').addEventListener('click', () => {
   const rows = _selectedIds.size > 0
     ? activeFiltered.filter(r => _selectedIds.has(r.id))
     : activeFiltered;
-  if (!rows.length) { showToast('Tidak ada data untuk diekspor', 'error'); return; }
+  if (!rows.length) { showToast(t('export.no_data'), 'error'); return; }
   try {
     const csv = exportOdooCsv(rows);
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `jurnal-ziswaf-${new Date().toISOString().slice(0,10)}.csv`; a.click();
     URL.revokeObjectURL(url);
-    showToast(`${rows.length} transaksi diekspor ke .csv`, 'success');
-  } catch (err) { showToast('Gagal ekspor: ' + err.message, 'error'); }
+    showToast(t('export.csv_ok', { count: rows.length }), 'success');
+  } catch (err) { showToast(t('export.fail', { msg: err.message }), 'error'); }
 });
 
 // ─── Subscribe session store ──────────────────────────────────────────────────
@@ -3172,11 +3048,25 @@ export function initAllStickyScrollbars() {
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
+  registerDicts(APP_DICT);
+  initLangToggle();
   setupDropzone();
 
   if (!isMasterStoragePersistent() || !isSessionStoragePersistent()) {
-    showToast('Penyimpanan browser tidak tersedia. Perubahan hanya bertahan selama halaman ini terbuka.', 'warning');
+    showToast(t('sys.storage_unavailable'), 'warning');
   }
+
+  onLangChange(() => {
+    const f = getFilter();
+    setupReportCategoryDropdown(f.filterCategory || 'ALL');
+    setupReportPeriodDropdown(f.periodFilter || 'ALL');
+    setupSearchScopeControl(f.searchScope || 'ALL');
+    renderConfigPage();
+    applyTableMode();
+    if (!document.getElementById('page-dashboard').classList.contains('hidden')) {
+      renderDashboard();
+    }
+  });
 
   // 1. Restore Filter Controls DOM values from persistent session state
   const curFilter = getFilter();
