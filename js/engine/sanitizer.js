@@ -1,3 +1,5 @@
+import { isNoteWord } from "./lexicon.js";
+
 /**
  * Engine-level Indonesian Islamic spelling normalization (institution-agnostic).
  * Canonicalizes common orthographic variants so keyword matching is robust
@@ -44,14 +46,10 @@ export function normalizeForMatch(text) {
     .toLowerCase();  // return lowercase for consistent substring matching
 }
 
-// Words that start the donor's free-text note, not their name. "amal"/"bantuan" are left out on
-// purpose: "Amal" is also a person's name.
-const NOTE_START_RE = /^(?:infaq|infak|infq|sedekah|sedeqah|shodaqoh|sodaqoh|shadaqah|zakat|zkt|wakaf|wkf|donasi|qurban|kurban|fidyah|fitrah|sumbangan|transfer|trf|untuk|buat)$/i;
-
 /** Keeps only the leading name tokens; null when the text starts with a note word. */
 function cutDonationNote(name) {
   const tokens = String(name || '').trim().split(/\s+/).filter(Boolean);
-  const cut = tokens.findIndex((token) => NOTE_START_RE.test(token.replace(/[^a-z]/gi, '')));
+  const cut = tokens.findIndex(isNoteWord);
   if (cut === -1) return tokens.join(' ');
   return cut === 0 ? null : tokens.slice(0, cut).join(' ');
 }
@@ -91,13 +89,19 @@ export function cleanTransactionText(rawLabel, companyAliases) {
     const match = workingLabel.match(pattern.re);
     if (match) { extractedSenderName = pattern.extract(match); break; }
   }
+  const senderField = extractedSenderName;
+  // "{memo} - Trf Dari - ..." : the text before the marker is the donor's own memo.
+  const memo = (workingLabel.match(/^(.+?)\s*-\s*trf\s*dari\s*-/i)?.[1] || '').trim();
+  const memoText = /^(?:bi-?fast|\d+)$/i.test(memo) ? '' : memo;
 
+  // Longest alias first, whole words only: "YIC" must not be cut out of a longer word.
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let companyAliasMatched = false;
-  for (const alias of companyAliases || []) {
-    if (!alias || !String(alias).trim()) continue;
-    if (new RegExp(escapeRe(String(alias).trim()), 'gi').test(workingLabel)) companyAliasMatched = true;
-    workingLabel = workingLabel.replace(new RegExp(escapeRe(String(alias).trim()), 'gi'), ' ');
+  const aliases = (companyAliases || []).map((alias) => String(alias || '').trim()).filter((alias) => /[a-z0-9]/i.test(alias)).sort((a, b) => b.length - a.length);
+  for (const alias of aliases) {
+    const stripped = workingLabel.replace(new RegExp(`(^|[^a-z0-9])${alias.split(/[^a-z0-9]+/i).filter(Boolean).map(escapeRe).join('[^a-z0-9]+')}(?=$|[^a-z0-9])`, 'gi'), '$1 ');
+    if (stripped !== workingLabel) companyAliasMatched = true;
+    workingLabel = stripped;
   }
   
   workingLabel = workingLabel.replace(
@@ -154,7 +158,14 @@ export function cleanTransactionText(rawLabel, companyAliases) {
     }
   }
   
-  return { cleanedLabel: workingLabel, extractedSenderName, companyAliasMatched };
+  // True only when the bank format itself proves the row holds a sender name and nothing else.
+  const nameOnly = Boolean(extractedSenderName) && !memoText && !companyAliasMatched && /trf\s*dari\s*-/i.test(String(rawLabel || ''))
+    && extractedSenderName === senderField.trim().replace(/\s+/g, ' ')
+    && String(rawLabel).trim().toLowerCase().endsWith(extractedSenderName.toLowerCase())
+    && /^[a-z\s.,']+$/i.test(extractedSenderName)
+    && extractedSenderName.split(' ').length <= 4 && extractedSenderName.split(' ').every((token) => token.length <= 14);
+
+  return { cleanedLabel: workingLabel, extractedSenderName, companyAliasMatched, memoText, nameOnly };
 }
 
 /**

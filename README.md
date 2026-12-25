@@ -75,21 +75,24 @@ Lembaga pengelola Zakat, Infak, Sedekah, dan Wakaf (ZISWAF) memproses ribuan tra
 
 ## 🧠 Arsitektur 5-Layer Hybrid Classification Pipeline
 
-Setiap baris mutasi bank diproses secara sekuensial dan deterministik melalui arsitektur pipa 5 lapis:
+Setiap baris mutasi bank diproses secara deterministik melalui arsitektur 5 lapis:
 
 <p align="center">
   <img src="./docs/pipeline-5layer.svg" alt="Arsitektur 5-Layer Hybrid Classification Pipeline" width="760" />
 </p>
 
-Urutan keputusan yang benar-benar dijalankan oleh mesin (satu *resolver* bersama untuk unggah, klasifikasi tunggal, dan pemindaian ulang):
+Setiap lapis lebih dulu melaporkan bukti yang dilihatnya, lalu satu penengah memilih akun. Lapis yang kalah tetap dicatat, sehingga perbedaan antar-lapis bisa ditinjau. Urutan kekuatan buktinya (sama untuk unggah, klasifikasi tunggal, dan pemindaian ulang):
 
-1. **Sanitizer** — membuang noise bank dan mengekstrak nama pengirim (BI-FAST, Trf Dari, BCA, BI-FAST/SWITCHING CR).
+1. **Sanitizer** — membuang noise bank, mengekstrak nama pengirim, menyeragamkan ejaan (*sodaqoh*, *infak*, *zkt*), dan menyambung kata yang terpotong bank (*Y Atim*, *Is Yarat*).
 2. **Beban** — nominal negatif atau frasa biaya bank yang eksplisit. Nominal nol/tidak valid masuk karantina.
-3. **Dipelajari** — keterangan yang sama persis dengan yang pernah Anda koreksi manual (disimpan lokal di peramban; dapat dihapus di tab Backup).
+3. **Dipelajari** — keterangan yang sama persis dengan yang pernah Anda koreksi manual (disimpan lokal di peramban; dapat dihapus di tab Backup). Jika bertentangan dengan kode ekor, masuk karantina.
 4. **Kode Ekor** — digit akhir nominal cocok dengan kode ekor program. Jika kata kunci menunjuk program lain, keyakinan diturunkan ke 0,80 dan ditandai untuk ditinjau.
-5. **Donatur Tetap** — nama pengirim cocok dengan donatur terdaftar (dilewati jika keterangan menyebut zakat/wakaf yang tidak sesuai program default donatur).
-6. **Kata Kunci** — pencocokan frasa utuh berprioritas; salah ketik satu huruf pada kata kunci panjang ditoleransi. Program zakat/wakaf wajib didukung kata zakat/wakaf yang eksplisit.
-7. **AI semantik (opsional)** dan **karantina *Unauthorized*** — setiap kasus ambigu, konflik, atau tidak pasti masuk karantina, tidak pernah dipilih berdasarkan urutan data.
+5. **Kata Kunci program khusus** — tujuan yang ditulis donatur mengalahkan program default donatur. Keterangan zakat/wakaf hanya boleh masuk ke akun zakat/wakaf, dan sebaliknya.
+6. **Donatur Tetap** — nama lengkap pengirim cocok dengan donatur terdaftar. Kecocokan satu kata saja tidak cukup.
+7. **Kata umum** — sedekah, infaq, doa, atau nama lembaga masuk ke akun infak umum.
+8. **AI semantik (opsional)** dan **karantina *Unauthorized*** — setiap kasus ambigu, konflik, atau hanya berisi nama orang masuk karantina, tidak pernah dipilih berdasarkan urutan data.
+
+Periksa konfigurasi hasil ekspor dengan `node docs/audit-config.mjs ziswaf-config.json`: kata kunci yang tidak pernah bisa menang, donatur satu kata, dan akun yang tidak dikenal akan didaftar.
 
 ---
 

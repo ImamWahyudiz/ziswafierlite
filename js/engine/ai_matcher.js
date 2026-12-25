@@ -11,7 +11,7 @@ let circuitOpenTime = 0;
 const CIRCUIT_THRESHOLD = 3;
 const CIRCUIT_TIMEOUT_MS = 60000; // 60s cooldown
 const REQUEST_TIMEOUT_MS = 60000; // 60s timeout
-const AI_CONTRACT_VERSION = 'program-id-only-v3';
+const AI_CONTRACT_VERSION = 'program-id-only-v4';
 
 export const CLASSIFICATION_SCHEMA = {
   type: 'object',
@@ -83,7 +83,8 @@ function formatCompactPrograms(programs) {
   for (const p of programs || []) {
     const hints = [];
     if (p.description) hints.push(p.description.slice(0, 80));
-    if (p.keywords && p.keywords.length > 0) hints.push(p.keywords.slice(0, 6).join(', '));
+    const keywords = [...new Set((p.keywords || []).map(keyword => String(keyword).trim().toLowerCase()).filter(Boolean))];
+    if (keywords.length) hints.push(keywords.slice(0, 20).join(', '));
     const hintStr = hints.join(' | ').replace(/\n/g, ' ').trim();
     lines.push(`${p.id}|${p.name}|${hintStr}`);
   }
@@ -134,15 +135,12 @@ function buildCompactPrompt(item, programs, options = {}) {
 
   return `Kamu asisten akuntansi syariah ZISWAF untuk lembaga amil zakat Indonesia. Analisis konteks & maksud mutasi donatur dalam BAHASA INDONESIA, lalu tentukan program/COA yang cocok.
 
-ATURAN BAHASA INDONESIA:
-- "Renovasi" = pembangunan/pemugaran → gunakan program Pembangunan (bukan Umum)
-- "Penghafal Quran" / "Tahfidz Quran" / "Santri Penghafal" = kegiatan menghafal, BUKAN program Quran → Infak Umum
-- "Alquran" / "Al Quran" / "Mushaf Quran" = objek Quran itu sendiri → program Quran
-- "Zakat" tanpa "Fitrah" = Zakat Maal (khusus); "Zakat Fitrah" = Zakat Fitrah
-- "Zakat Untuk Anak Yatim" → Zakat Maal (kata "Zakat" lebih spesifik dari "Yatim")
-- "Wakaf" tanpa keterangan spesifik → Wakaf Umum; "Wakaf Pembangunan" / "Wakaf Renovasi" → Wakaf Pembangunan
-- "Shadaqah" / "Sedekah" tanpa program → Infak Umum
-- "Infaq" / "Infak" + nama program → program itu; "Infaq" tanpa nama → Infak Umum
+ATURAN:
+- Nama program, deskripsi, dan keywords di MASTER PROGRAM adalah satu-satunya sumber pemetaan. Jangan menambah aturan sendiri.
+- Label dapat terpotong spasi di tengah kata ("Y Atim" = yatim, "Is Yarat" = isyarat) atau salah ketik; baca maksudnya.
+- Program zakat hanya boleh dipilih bila label menyebut zakat/fitrah/maal; program wakaf hanya bila label menyebut wakaf.
+- Orang yang menghafal Quran (penghafal, tahfidz, hafidz) berbeda dari mushaf Quran sebagai barang.
+- Kata yang hanya bagian dari nama orang atau nama usaha bukan tujuan donasi.
 
 ${aliasSection}
 MASTER PROGRAM (ID|NAMA_PROGRAM|DESKRIPSI/KEYWORDS):

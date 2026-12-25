@@ -2801,6 +2801,7 @@ async function execute5LayerRescan(targetIds = null) {
         reasoning: item.reasoning,
         evidence: item.evidence,
         matchedDonorId: item.matchedDonorId,
+        alternatives: item.alternatives,
         isExpense: item.isExpense,
         isOverridden: false
       });

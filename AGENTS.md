@@ -32,22 +32,19 @@ One shared resolver, `classifyDeterministic(tx, master, options)`, serves single
 
 ```mermaid
 flowchart LR
-    S["Sanitizer"] --> X["EXPENSE"]
-    X --> L["LEARNED"]
-    L --> T["CAMPAIGN_TAIL"]
-    T --> D["DONATUR_TETAP"]
-    D --> K["KEYWORD (exact, then 1-typo fuzzy)"]
-    K --> O["ORG_ALIAS / DONASI_UMUM"]
-    O --> A["AI_SEMANTIC (optional)"]
-    A --> U["UNAUTHORIZED_FALLBACK"]
+    S["Sanitizer + lexicon"] --> E["Collect evidence<br/>learned, tail, keyword, donor, alias"]
+    E --> R["Arbiter"]
+    R --> D["One account + alternatives"]
+    R -->|no evidence| A["AI_SEMANTIC (optional)"]
+    R -->|conflict or name only| U["UNAUTHORIZED_FALLBACK"]
+    A --> U
 ```
 
-- Sanitizer: strip bank noise, extract sender via the `SENDER_PATTERNS` table (BI-FAST, TRF DARI, BCA, BI-FAST/SWITCHING CR), remove company aliases
-- `EXPENSE`: negative amount or explicit bank-fee phrase (not the bare word "biaya", not "TRF KE"). Zero/non-numeric amounts are quarantined (`invalid_amount`)
-- `LEARNED`: exact normalized label previously corrected by the user (`js/store/learned_store.js`, key `ziswaf_learned_v1`); caller passes `options.lookupLearned`
-- `CAMPAIGN_TAIL`: trailing digits equal a program tail code; several matches quarantine; a contradicting keyword lowers confidence to 0.8 and is recorded in `evidence`
-- `DONATUR_TETAP`: sender matches a registered donor; skipped when the label carries a zakat/wakaf signal that the donor's default program does not match
-- `KEYWORD`: whole-phrase score `priority*10000 + keyword length`; ties quarantine; restricted (ZAKAT/WAKAF) programs need an explicit fund signal in the label or keyword
+- Layers report evidence (`js/engine/evidence.js`); only the arbiter in `classifier.js` decides, so no layer hides another. Order: `EXPENSE`, `LEARNED`, `CAMPAIGN_TAIL`, specific `KEYWORD`, `DONATUR_TETAP`, general `KEYWORD`, `ORG_ALIAS`, `DONASI_UMUM`
+- A written purpose beats the donor default; the donor default beats general words such as "sedekah"
+- A label that writes zakat/wakaf only reaches accounts of that fund, and those accounts need that word (also enforced on AI answers)
+- Spelling variants, split words and glued words are normalised in `js/engine/lexicon.js` for labels and keywords alike
+- `LEARNED` and a tail code that disagree are quarantined; a tail code contradicted by a keyword wins with confidence 0.8
 - AI (Ollama/Gemini/OpenAI, off by default) may return only a master `program_id`; everything else falls to `settings.defaultUnauthorizedCoa`
 
 Ambiguity is always quarantined with structured `evidence`, never resolved by array order. See `CLAUDE.md` and `docs/superpowers/plans/2026-11-03-classifier-hardening.md`.
@@ -57,7 +54,10 @@ Ambiguity is always quarantined with structured `evidence`, never resolved by ar
 | Path | Role |
 |------|------|
 | `js/engine/sanitizer.js` | L0 text cleaning, input sanitizers (`sanitizeInputText`, `sanitizeSlug`, `sanitizePhone`, `sanitizeCoaCode`) |
-| `js/engine/classifier.js` | `classifySingle()`, `classifyBatch()` — the 5-layer pipeline |
+| `js/engine/classifier.js` | Arbiter, `classifySingle()`, `classifyBatch()` |
+| `js/engine/evidence.js` | Evidence collectors: keywords, donors, fund words |
+| `js/engine/lexicon.js` | Spelling variants, split and glued words |
+| `js/engine/config_audit.js` | Finds master settings that cannot work (`docs/audit-config.mjs`) |
 | `js/engine/ai_matcher.js` | Optional AI layer (Ollama, Gemini, OpenAI) |
 | `js/store/learned_store.js` | Memory of manual COA corrections (`LEARNED` layer) |
 | `js/services/excel_adapter.js` | XLSX/CSV parsing + SIAK export |

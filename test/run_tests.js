@@ -176,7 +176,7 @@ await ok("explicit program priority resolves keyword overlap without array-order
   assert.strictEqual(result.evidence.type, "keyword");
 });
 
-await ok("approved layer order resolves tail then donor before keyword", () => {
+await ok("tail code beats everything, a written purpose beats the donor default, the default covers the rest", () => {
   const ordered = JSON.parse(JSON.stringify(M));
   ordered.programs = [
     { id: "tail", name: "Kode Ekor", coaCode: 40201002, tailCode: "321", keywords: [] },
@@ -185,7 +185,11 @@ await ok("approved layer order resolves tail then donor before keyword", () => {
   ];
   ordered.donors = [{ id: "d", name: "Budi Santoso", defaultProgramId: "routine", defaultCoa: 40201001 }];
   assert.strictEqual(classifyDeterministic(tx(213, "TRF DARI - BUDI SANTOSO bencana", 100321), ordered).assignedProgramId, "tail");
-  assert.strictEqual(classifyDeterministic(tx(214, "TRF DARI - BUDI SANTOSO bencana", 100000), ordered).assignedProgramId, "routine");
+  const written = classifyDeterministic(tx(214, "TRF DARI - BUDI SANTOSO bencana", 100000), ordered);
+  assert.strictEqual(written.assignedProgramId, "keyword");
+  assert.deepStrictEqual(written.alternatives.map(item => item.layer), ["DONATUR_TETAP"]);
+  assert.strictEqual(written.matchedDonorId, "d");
+  assert.strictEqual(classifyDeterministic(tx(215, "TRF DARI - BUDI SANTOSO", 100000), ordered).assignedProgramId, "routine");
 });
 
 console.log("== UNIT: INPUT SANITIZERS & VALIDATION ==");
@@ -1198,6 +1202,206 @@ await ok("fuzzy keyword matching ignores short tokens and two-edit differences",
   // An empty layer means "no deterministic rule" (AI-eligible, quarantined later).
   assert.strictEqual(detTx("sumor desa", 100000).matchedLayer, "");
   assert.strictEqual(detTx("bayar fidxxah ramadhan", 100000).matchedLayer, "");
+});
+
+console.log("== UNIT: EVIDENCE AND ARBITER ==");
+const arbiterMaster = (changes = {}) => ({
+  coaList: [
+    { code: 1, name: "Karantina", category: "INFAK" }, { code: 2, name: "Umum", category: "INFAK" }, { code: 9, name: "Beban", category: "BEBAN" },
+    { code: 21, name: "Yatim", category: "INFAK" }, { code: 22, name: "Quran", category: "INFAK" }, { code: 23, name: "Palestina", category: "INFAK" },
+    { code: 40, name: "Zakat", category: "Zakat" }, { code: 41, name: "Maal", category: "Zakat" }, { code: 42, name: "Fitrah", category: "Zakat" },
+    { code: 50, name: "Penerimaan Wakaf", category: "UMUM" }
+  ],
+  programs: [
+    { id: "umum", name: "Umum", coaCode: 2, keywords: ["sedekah", "infaq", "donasi", "bismillah", "untuk santri"] },
+    { id: "jumat", name: "Jumat", coaCode: 2, keywords: ["jumat", "sedekah jumat"] },
+    { id: "subuh", name: "Subuh", coaCode: 2, keywords: ["subuh"] },
+    { id: "yatim", name: "Yatim", coaCode: 21, keywords: ["yatim"] },
+    { id: "quran", name: "Quran", coaCode: 22, keywords: ["quran", "quran isyarat", "wakaf quran"] },
+    { id: "palestina", name: "Palestina", coaCode: 23, keywords: ["palestina"], tailCode: "555" },
+    { id: "zakat", name: "Zakat Umum", coaCode: 40, keywords: [] },
+    { id: "maal", name: "Maal", coaCode: 41, parentCoaCode: 40, keywords: ["zakat maal", "gaji"] },
+    { id: "fitrah", name: "Fitrah", coaCode: 42, parentCoaCode: 40, keywords: ["fitrah", "zakat fitrah"] },
+    { id: "wakaf", name: "Wakaf", coaCode: 50, keywords: ["wakaf", "pembangunan"] }
+  ],
+  donors: [
+    { id: "d1", name: "Contoh Donatur Panjangnama", defaultProgramId: "umum" },
+    { id: "d2", name: "Mawar", defaultProgramId: "palestina" },
+    { id: "d3", name: "Melati Zakatnya", defaultProgramId: "maal" }
+  ],
+  companyAliases: ["LAZ"],
+  settings: { defaultUnauthorizedCoa: 1, defaultBaselineCoa: 2, expenseCoa: 9, aiMode: "OFF" },
+  ...changes
+});
+const decideAccount = (rawLabel, rawAmount = 100000, master = arbiterMaster()) =>
+  classifyDeterministic({ id: "t", rawDate: "2026-01-01", rawLabel, rawAmount }, master);
+const expectAccounts = cases => cases.forEach(([label, coa]) => assert.strictEqual(decideAccount(label).assignedCoa, coa, label));
+
+await ok("spelling variants, words cut by the bank and glued words reach the same program", () => {
+  expectAccounts([
+    ["Sodakoh Y Atim", 21], ["infaqsedekah quran", 22], ["Quran Is Yarat", 22], ["sedekah al-qur'an", 22], ["Untuk A L Quran", 22],
+    ["zakat mall", 41], ["zkt fitra", 42], ["waqaf tunai", 50], ["Bismillahirrahmani Rrahim", 2], ["yatimm", 21]
+  ]);
+});
+await ok("a specific purpose outranks general words whatever their length", () => {
+  expectAccounts([["sedekah yatim", 21], ["bismillah untuk santri yatim", 21], ["sedekah jumat yatim", 21]]);
+});
+await ok("explicit program priority still outranks specificity", () => {
+  const master = arbiterMaster();
+  master.programs.find(item => item.id === "umum").priority = 9;
+  assert.strictEqual(decideAccount("sedekah yatim", 100000, master).assignedCoa, 2);
+});
+await ok("general programs sharing one account do not conflict", () => {
+  const r = decideAccount("sedekah subuh jumat");
+  assert.strictEqual(r.matchedLayer, "KEYWORD");
+  assert.strictEqual(r.assignedCoa, 2);
+});
+await ok("two written purposes keep one winner but warn and record the other", () => {
+  const r = decideAccount("untuk yatim dan palestina");
+  assert.strictEqual(r.confidence, 0.8);
+  assert.deepStrictEqual(r.alternatives.map(item => item.programId), ["yatim"]);
+});
+await ok("people who memorise the Quran are not a Quran purchase", () => {
+  expectAccounts([["penghafal al quran", 2], ["tahfidz quran", 2], ["infaq penghafal quran yatim", 21]]);
+});
+await ok("a fund the donor writes down is never moved to another fund", () => {
+  expectAccounts([["zakat untuk anak yatim", 40], ["wakaf quran", 50], ["infaq pembangunan", 1], ["gaji", 1], ["zakat dan wakaf", 1]]);
+  assert.strictEqual(decideAccount("infaq pembangunan").evidence.type, "restricted_keyword_without_signal");
+  assert.strictEqual(decideAccount("Trf Dari - Mawar - zakat maal").assignedCoa, 41);
+  assert.strictEqual(decideAccount("Trf Dari - Contoh Donatur Panjangnama - zakat").assignedCoa, 40);
+  assert.strictEqual(decideAccount("infaq - Trf Dari - Melati Zakatnya").assignedCoa, 2);
+});
+await ok("unspecified zakat without an umbrella program is quarantined", () => {
+  const master = arbiterMaster();
+  master.programs = master.programs.filter(item => item.id !== "zakat");
+  assert.strictEqual(decideAccount("zakat", 100000, master).evidence.type, "restricted_fund_without_program");
+});
+await ok("fund words inside a personal name are not a purpose", () => {
+  for (const label of ["Trf Dari - Fitrah Ramadhan", "Trf Dari - Fitriah Contoh", "50000.00 Nur Fitrah", "Trf Dari - Amal Contoh"]) {
+    assert.ok([0, 1].includes(decideAccount(label).assignedCoa), label);
+  }
+  expectAccounts([["fitrah", 42], ["beras fitrah", 42], ["Trf Dari - Nur Fitrah - zakat fitrah", 42]]);
+});
+await ok("donor default needs the whole name; one shared word is only a hint", () => {
+  const layer = label => { const r = decideAccount(label); return [r.matchedLayer, r.assignedCoa, r.evidence?.type]; };
+  assert.deepStrictEqual(layer("Trf Dari - Contoh Donatur Pan"), ["DONATUR_TETAP", 2, "donor"]);
+  assert.deepStrictEqual(layer("Trf Dari - Mawar"), ["DONATUR_TETAP", 23, "donor"]);
+  assert.deepStrictEqual(layer("Trf Dari - Siti Mawar"), ["UNAUTHORIZED_FALLBACK", 1, "donor_partial"]);
+  assert.deepStrictEqual(layer("sedekah - Trf Dari - Siti Mawar"), ["KEYWORD", 2, "keyword"]);
+});
+await ok("a learned correction and a tail code that disagree are quarantined", () => {
+  const lookupLearned = () => ({ key: "k", coa: 21, programId: "yatim", count: 2 });
+  const run = amount => classifyDeterministic({ id: "t", rawLabel: "transfer", rawAmount: amount }, arbiterMaster(), { lookupLearned });
+  assert.strictEqual(run(100000).matchedLayer, "LEARNED");
+  assert.strictEqual(run(100555).evidence.type, "learned_tail_conflict");
+});
+await ok("names that look like donation words never choose the account", () => {
+  const master = arbiterMaster();
+  master.programs.push({ id: "tahfidz", name: "Tahfidz", coaCode: 23, keywords: ["tahfidz", "hafidz quran"] });
+  const run = label => decideAccount(label, 100000, master);
+  assert.strictEqual(run("Trf Dari - Nur Hafiz - Quran").assignedCoa, 22);
+  assert.strictEqual(run("Trf Dari - Hafiz Ramadhan").evidence.type, "name_only");
+  assert.strictEqual(run("untuk hafiz quran").assignedCoa, 23);
+  expectAccounts([["Trf Dari - Fitrah - sedekah yatim", 21], ["Trf Dari - Fitrah - infaq", 2], ["Trf Dari - Fitrah", 1],
+    ["Trf Dari - Z Fitri Handayani", 1], ["Trf Dari - Z Fitri Handayani - infaq yatim", 21], ["z fitra", 42],
+    ["Trf Dari - M Z Fitrah - infaq yatim", 21], ["Trf Dari - Siti Contoh - fitrah yatim", 42], ["Trf Dari - Siti Contoh - fitrah", 42]]);
+  for (const label of ["SWITCHING CR TRF DR 123456 Fitrah Contoh", "0102/FTSCY/WS95271 50000.00 Fitrah Contoh", "Trf Dari - Nur Z Fitra", "Trf Dari - Toko Contoh - Smg", "SMG Elektronik Contoh"]) {
+    assert.ok([0, 1].includes(run(label).assignedCoa), label);
+  }
+  assert.strictEqual(decideAccount("Trf Dari - Fitrah Ramadhan", 100000, structuredClone(DEFAULT_MASTER_DATA)).evidence.type, "name_only");
+  assert.notStrictEqual(decideAccount("Trf Dari - Toko Contoh Smg").matchedLayer, "DONASI_UMUM");
+  assert.strictEqual(decideAccount("50000.00 Smg Lancar Usahanya").matchedLayer, "DONASI_UMUM");
+});
+await ok("a registered name is cut out of the label: words after it count, words inside it do not", () => {
+  const master = arbiterMaster();
+  master.donors = [{ id: "a", name: "Budi Santoso", defaultProgramId: "palestina" }, { id: "b", name: "Quran Contoh Pertiwi", defaultProgramId: "palestina" }];
+  const run = label => decideAccount(label, 100000, master);
+  for (const [label, coa] of [["Trf Dari - Budi Santoso fitrah", 42], ["Trf Dari - Budi Santoso beras fitrah", 42], ["Trf Dari - Budi Santoso maal", 40], ["Trf Dari - Budi Santoso", 23]]) {
+    assert.strictEqual(run(label).assignedCoa, coa, label);
+  }
+  assert.strictEqual(run("Trf Dari - Quran Contoh Pertiwi").matchedLayer, "DONATUR_TETAP");
+  assert.strictEqual(run("Trf Dari - Budi Santoso Ut").matchedLayer, "DONATUR_TETAP");
+  assert.strictEqual(run("Trf Dari - Budi Santoso Berkah").evidence.type, "donor_partial");
+  assert.strictEqual(run("Trf Dari - Budi Santoso Haliza").evidence.type, "donor_partial", "a longer name is another person");
+});
+await ok("zakat and infaq in one transfer are held unless the zakat type is written", () => {
+  for (const label of ["zakat dan infaq", "zakat 2jt infaq 1jt", "zakat yatim dan infaq palestina", "wakaf dan infaq", "infaq dan wakaf", "Trf Dari - Siti Contoh - infaq dan fitrah"]) {
+    assert.strictEqual(decideAccount(label).evidence.type, "fund_category_conflict", label);
+  }
+  assert.strictEqual(decideAccount("infaq zakat fitrah").assignedCoa, 42);
+  assert.strictEqual(decideAccount("infaq wakaf quran").assignedCoa, 50);
+  assert.strictEqual(decideAccount("fitrah infaq").evidence.type, "unclear_fund_word");
+});
+await ok("a tail code that contradicts the written fund is flagged", () => {
+  for (const label of ["zakat yatim", "zakat", "gaji", "zakat dan wakaf"]) {
+    const r = decideAccount(label, 100555);
+    assert.strictEqual(r.matchedLayer, "CAMPAIGN_TAIL", label);
+    assert.strictEqual(r.confidence, 0.8, label);
+  }
+});
+await ok("a donor without a readable name matches nobody, and twins with different programs name neither", () => {
+  assert.strictEqual(decideAccount("infaq", 100000, arbiterMaster({ donors: [{ id: "x", name: "-", defaultProgramId: "palestina" }] })).assignedCoa, 2);
+  const twins = [{ id: "x", name: "Budi Santoso", defaultProgramId: "umum" }, { id: "y", name: "Budi Santoso", defaultProgramId: "jumat" }];
+  const [r, reversed] = [twins, [...twins].reverse()].map(donors => decideAccount("Trf Dari - Budi Santoso", 100000, arbiterMaster({ donors })));
+  assert.strictEqual(r.assignedProgramId, null);
+  assert.strictEqual(reversed.assignedCoa, r.assignedCoa);
+  assert.strictEqual(reversed.matchedDonorId, r.matchedDonorId);
+});
+await ok("classifying a row again clears the previous donor and alternatives", () => {
+  const again = decideAccount("infaq");
+  const old = { ...again, matchedDonorId: "d1", alternatives: [{ layer: "KEYWORD", coa: 21 }] };
+  const r = classifyDeterministic(old, arbiterMaster());
+  assert.ok(!r.matchedDonorId && !r.alternatives);
+});
+await ok("company alias tolerates other spacing and punctuation", () => {
+  const master = arbiterMaster({ companyAliases: ["Yayasan Contoh Jaya"] });
+  for (const label of ["YAYASAN  CONTOH JAYA", "YAYASAN-CONTOH-JAYA"]) assert.strictEqual(decideAccount(label, 100000, master).matchedLayer, "ORG_ALIAS", label);
+});
+await ok("company alias is removed as a whole word only", () => {
+  assert.strictEqual(decideAccount("LAZ").matchedLayer, "ORG_ALIAS");
+  assert.strictEqual(decideAccount("Lazuardi Contoh").matchedLayer, "");
+});
+await ok("name-only transfers are quarantined without asking the AI; AI may not cross funds", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (_url, request) => {
+    calls++;
+    const itemId = JSON.parse(request.body).input.match(/item_id: "([^"]+)"/)[1];
+    return { ok: true, status: 200, json: async () => ({ output_text: JSON.stringify({ decisions: [{ item_id: itemId, program_id: "wakaf", confidence: 0.95, reason: "x" }] }) }) };
+  };
+  aiMatcher.clearAiCache();
+  aiMatcher.resetCircuitBreaker();
+  try {
+    const master = arbiterMaster();
+    Object.assign(master.settings, { aiMode: "OPENAI", aiApiKey: "test-key" });
+    const [name, unknown] = await classifyBatch([tx("n1", "Trf Dari - Siti Contohnama", 100000), tx("n2", "keperluan gedung baru", 100000)], master);
+    assert.strictEqual(name.evidence.type, "name_only");
+    assert.strictEqual(calls, 1);
+    assert.strictEqual(unknown.assignedCoa, 1);
+    assert.strictEqual(unknown.evidence.value.status, "fund_category_conflict");
+  } finally {
+    globalThis.fetch = originalFetch;
+    aiMatcher.clearAiCache();
+    aiMatcher.resetCircuitBreaker();
+  }
+});
+await ok("every result layer is listed for counters and filters", async () => {
+  const { CLASSIFICATION_LAYERS } = await import("../js/engine/classifier.js");
+  const source = (await import("node:fs")).readFileSync(new URL("../js/engine/classifier.js", import.meta.url), "utf8");
+  for (const [, layer] of source.matchAll(/layer: '([A-Z_]+)'/g)) assert.ok(CLASSIFICATION_LAYERS.includes(layer), layer);
+});
+await ok("config audit finds settings that cannot work and passes the default preset", async () => {
+  const { auditMaster } = await import("../js/engine/config_audit.js");
+  const found = master => auditMaster(master).map(issue => `${issue.type}:${issue.value}`);
+  const issues = found(arbiterMaster({ companyAliases: ["yayasan"], donors: [{ id: "d2", name: "Mawar" }] }));
+  for (const expected of ["dead_keyword:wakaf quran", "needs_fund_word:pembangunan", "needs_fund_word:gaji", "generic_alias:yayasan", "single_word_donor:d2"]) {
+    assert.ok(issues.includes(expected), expected);
+  }
+  assert.ok(!issues.some(issue => issue.startsWith("unreachable_program")), "an umbrella program is reachable");
+  const digits = arbiterMaster();
+  digits.programs = [..."0123456789"].map(tailCode => ({ id: `t${tailCode}`, name: tailCode, coaCode: 2, tailCode, keywords: ["infaq"] }));
+  assert.ok(found(digits).includes("weak_tail_code:0"), "every ending claimed by a tail code still terminates");
+  assert.deepStrictEqual(found(DEFAULT_MASTER_DATA).filter(issue => /^(?:dead_keyword|unknown_account|unreachable_program)/.test(issue)), []);
 });
 
 console.log("== UNIT: LEARNED CORRECTIONS ==");

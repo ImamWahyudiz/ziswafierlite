@@ -1,19 +1,16 @@
 /**
  * Deterministic ZISWAF transaction resolver with optional AI fallback.
+ * Every layer reports its evidence first (evidence.js); one arbiter then picks the account, and the
+ * accounts that lost are kept in `alternatives` so a reviewer can see where layers disagreed.
  * Single and batch classification intentionally share the same resolver.
  */
-import { cleanTransactionText, normalizeForMatch } from "./sanitizer.js";
+import { cleanTransactionText } from "./sanitizer.js";
+import { canonicalize, isGeneralWord } from "./lexicon.js";
 import { classifySemanticBatchClient } from "./ai_matcher.js";
+import { findDonors, findFundSignals, findKeywordHits, fundOfCoa, prepareMaster, readLabel } from "./evidence.js";
 
-const HONORIFIC_RE = /^\s*(?:bapak|pak|ibu|bu|dr\.?|drs\.?|prof\.?|hj?\.?|ustaz(?:ah)?|ust\.?|kh\.?|mrs?\.?|miss|ms\.?)\s+/i;
-const ZAKAT_RE = /(?:^|[^a-z0-9])(?:zakat|zkt)(?=$|[^a-z0-9])/i;
-const WAKAF_RE = /(?:^|[^a-z0-9])wakaf(?=$|[^a-z0-9])/i;
-// A restricted fund (ZAKAT/WAKAF COA) may only be chosen when the text itself carries that signal.
-const FUND_SIGNAL = {
-  ZAKAT: /(?:^|[^a-z0-9])(?:zakat|zkt|fitrah|maal)(?=$|[^a-z0-9])/i,
-  WAKAF: /(?:^|[^a-z0-9])(?:wakaf|wkf)(?=$|[^a-z0-9])/i
-};
-const DONATION_RE = /(?:^|[^a-z0-9])(?:donasi|sedekah|shodaqoh|shadaqah|sodaqoh|sdkh|infaq|infak|amal|sumbangan|bantuan)(?=$|[^a-z0-9])/i;
+export { editDistanceAtMostOne } from "./evidence.js";
+
 const EXPLICIT_EXPENSE_RE = /(?:^|[^a-z0-9])(?:biaya\s+admin(?:istrasi)?|admin\s+bank|bank\s+charge|fee\s+transfer|beban\s+bank)(?=$|[^a-z0-9])/i;
 const NO_MATCH_REASON = 'Tidak ditemukan aturan deterministik; transaksi perlu ditinjau manual.';
 
@@ -25,36 +22,11 @@ const AI_CONCURRENCY = 4;
 
 const round4 = value => Math.round(value * 10000) / 10000;
 
-function stripHonorific(name) {
-  let value = String(name || '').trim();
-  let previous;
-  do { previous = value; value = value.replace(HONORIFIC_RE, '').trim(); } while (value !== previous);
-  return value;
-}
-
-function matchDonorTokens(sender, donor) {
-  const senderTokens = sender.split(/\s+/).filter(Boolean);
-  const donorTokens = donor.split(/\s+/).filter(Boolean);
-  if (!senderTokens.length || !donorTokens.length) return false;
-  if (![...senderTokens, ...donorTokens].some(token => token.length >= 4)) return false;
-  return senderTokens.every(token => donorTokens.includes(token))
-    || donorTokens.every(token => senderTokens.includes(token));
-}
-
-function normalizeEvidence(value) {
-  return normalizeForMatch(value).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-function containsPhrase(haystack, phrase) {
-  return Boolean(haystack && phrase && (` ${haystack} `).includes(` ${phrase} `));
-}
-
 function accountName(master, code) {
   return master.coaList.find(coa => Number(coa.code) === Number(code))?.name || '';
 }
 
-function baseResult(tx, master) {
-  const sanitized = cleanTransactionText(tx.rawLabel, master.companyAliases || []);
+function baseResult(tx, sanitized) {
   return {
     ...tx,
     transactionDate: tx.transactionDate || tx.rawDate,
@@ -68,6 +40,8 @@ function baseResult(tx, master) {
     confidence: 0,
     reasoning: '',
     evidence: null,
+    matchedDonorId: null,
+    alternatives: null,
     isExpense: false,
     isOverridden: false
   };
@@ -95,97 +69,34 @@ function quarantine(result, master, reasoning, evidence = null) {
   });
 }
 
-function findDonorDecision(senderName, donors) {
-  if (!senderName) return { donor: null, conflict: [] };
-  const senderFull = normalizeEvidence(senderName);
-  const senderBare = normalizeEvidence(stripHonorific(senderName));
-  const candidates = (donors || []).map(donor => {
-    const donorFull = normalizeEvidence(donor.name);
-    const donorBare = normalizeEvidence(stripHonorific(donor.name));
-    const exact = donorFull === senderFull || donorBare === senderBare;
-    const partial = !exact && matchDonorTokens(senderBare, donorBare);
-    return { donor, score: exact ? 2 : partial ? 1 : 0 };
-  }).filter(candidate => candidate.score > 0);
-  if (!candidates.length) return { donor: null, conflict: [] };
-  const bestScore = Math.max(...candidates.map(candidate => candidate.score));
-  const best = candidates.filter(candidate => candidate.score === bestScore);
-  return best.length === 1
-    ? { donor: best[0].donor, conflict: [] }
-    : { donor: null, conflict: best.map(candidate => candidate.donor) };
+const programNames = items => items.map(item => item.program.name).join(', ');
+const FUND_LABEL = { ZAKAT: 'zakat', WAKAF: 'wakaf' };
+
+/** A program account is allowed only when its fund equals the fund the donor wrote ('' = none written). */
+function statedFund(signals) {
+  if (signals.zakat && signals.wakaf) return 'MIXED';
+  return signals.zakat ? 'ZAKAT' : signals.wakaf ? 'WAKAF' : '';
 }
 
-const FUZZY_MIN_LENGTH = 6;
-
-/** True when a and b differ by at most one insertion, deletion, substitution or adjacent swap. */
-export function editDistanceAtMostOne(a, b) {
-  if (a === b) return true;
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  if (a.length === b.length) {
-    if (a.slice(i + 1) === b.slice(i + 1)) return true; // substitution
-    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); // swap
-  }
-  const [longer, shorter] = a.length > b.length ? [a, b] : [b, a];
-  return longer.slice(i + 1) === shorter.slice(i); // insertion/deletion
+/**
+ * The institution's own "type not stated" account of a fund: a program booked to the account that
+ * sibling programs name as their parent. Null when there is none or more than one.
+ */
+function umbrellaProgram(prepared, fund) {
+  const inFund = prepared.programs.filter(item => item.fund === fund);
+  const parents = new Set(inFund.map(item => Number(item.program.parentCoaCode)).filter(Boolean));
+  const found = inFund.filter(item => parents.has(Number(item.program.coaCode)));
+  return found.length === 1 ? found[0].program : null;
 }
 
-function programPriority(program) {
-  return Number.isFinite(Number(program.priority)) ? Number(program.priority) : 5;
-}
-
-function programKeywords(program) {
-  return [...(program.keywords || []), ...(program.hiddenKeywords || [])].map(normalizeEvidence).filter(Boolean);
-}
-
-/** Fallback when nothing matches exactly: single long keyword tokens tolerate one typo. */
-function findFuzzyCandidates(label, programs) {
-  const labelTokens = [...new Set(label.split(' ').filter(token => token.length >= FUZZY_MIN_LENGTH))];
-  const candidates = [];
-  if (!labelTokens.length) return candidates;
-  for (const program of programs || []) {
-    let bestKeyword = '';
-    for (const keyword of programKeywords(program)) {
-      if (keyword.length < FUZZY_MIN_LENGTH || keyword.includes(' ') || keyword.length <= bestKeyword.length) continue;
-      if (labelTokens.some(token => editDistanceAtMostOne(token, keyword))) bestKeyword = keyword;
-    }
-    if (bestKeyword) {
-      const priority = programPriority(program);
-      candidates.push({ program, keyword: bestKeyword, priority, score: priority * 10000 + bestKeyword.length, fuzzy: true });
-    }
-  }
-  return candidates;
-}
-
-function findKeywordDecision(label, programs) {
-  let candidates = [];
-  for (const program of programs || []) {
-    let bestKeyword = '';
-    for (const normalizedKeyword of programKeywords(program)) {
-      if (containsPhrase(label, normalizedKeyword) && normalizedKeyword.length > bestKeyword.length) bestKeyword = normalizedKeyword;
-    }
-    if (bestKeyword) {
-      const priority = programPriority(program);
-      candidates.push({ program, keyword: bestKeyword, priority, score: priority * 10000 + bestKeyword.length });
-    }
-  }
-  if (!candidates.length) candidates = findFuzzyCandidates(label, programs);
-  candidates.sort((a, b) => b.score - a.score || a.program.id.localeCompare(b.program.id));
-  if (!candidates.length) return { candidate: null, conflict: [] };
-  const conflict = candidates.filter(candidate => candidate.score === candidates[0].score);
-  return { candidate: conflict.length === 1 ? candidates[0] : null, conflict };
-}
-
-function categoryForCoa(master, code) {
-  return String(master.coaList.find(coa => Number(coa.code) === Number(code))?.category || '').toUpperCase();
-}
-
-/** Runs layers 0–4. A blank matchedLayer means the row is eligible for AI. */
+/** Runs every deterministic layer. A blank matchedLayer means the row is eligible for AI. */
 export function classifyDeterministic(tx, master, options = {}) {
-  const result = baseResult(tx, master);
+  const prepared = options.prepared || prepareMaster(master);
+  const sanitized = cleanTransactionText(tx.rawLabel, master.companyAliases || []);
+  const result = baseResult(tx, sanitized);
   const programs = master.programs || [];
-  const normalizedLabel = normalizeEvidence(result.cleanedLabel);
-  const normalizedRaw = normalizeEvidence(tx.rawLabel);
+  const baseline = master.settings.defaultBaselineCoa;
+  const rawText = canonicalize(tx.rawLabel);
   const amount = Number(tx.rawAmount) || 0;
 
   if (amount === 0) {
@@ -193,131 +104,212 @@ export function classifyDeterministic(tx, master, options = {}) {
       type: 'invalid_amount', value: tx.rawAmount ?? null
     });
   }
-  if (amount < 0 || EXPLICIT_EXPENSE_RE.test(normalizedRaw)) {
+  if (amount < 0 || EXPLICIT_EXPENSE_RE.test(rawText)) {
     return assign(result, master, {
       coa: master.settings.expenseCoa,
       layer: 'EXPENSE',
       confidence: 1,
       reasoning: amount < 0 ? 'Nominal transaksi negatif (uang keluar).' : 'Keterangan memuat biaya administrasi bank yang eksplisit.',
-      evidence: { type: amount < 0 ? 'negative_amount' : 'explicit_bank_fee', value: amount < 0 ? amount : normalizedRaw },
+      evidence: { type: amount < 0 ? 'negative_amount' : 'explicit_bank_fee', value: amount < 0 ? amount : rawText },
       isExpense: true
     });
   }
 
-  // The user's own earlier correction of the same label is the strongest remaining evidence.
-  const learned = options.lookupLearned?.(result.cleanedLabel);
-  if (learned && master.coaList.some(coa => Number(coa.code) === Number(learned.coa))
-    && (!learned.programId || programs.some(item => item.id === learned.programId))) {
-    return assign(result, master, {
+  // --- Collect: no layer decides here. ---
+  const donors = findDonors(result.extractedSenderName, result.cleanedLabel, master.donors, prepared.vocabulary);
+  const label = readLabel(result.cleanedLabel, donors.nameInLabel, prepared.vocabulary, donors.strong.length > 0);
+  const signals = findFundSignals(label);
+  const fund = statedFund(signals);
+
+  const learnedEntry = options.lookupLearned?.(result.cleanedLabel);
+  const learned = learnedEntry && master.coaList.some(coa => Number(coa.code) === Number(learnedEntry.coa))
+    && (!learnedEntry.programId || programs.some(item => item.id === learnedEntry.programId)) ? learnedEntry : null;
+
+  const amountDigits = String(Math.trunc(Math.abs(amount)));
+  const tails = programs.filter(program => program.tailCode
+    && amountDigits.length >= String(program.tailCode).length
+    && amountDigits.endsWith(String(program.tailCode)));
+
+  const hits = findKeywordHits(label, prepared, fund);
+  const allowed = hits.filter(hit => hit.fund === fund);
+  const specific = allowed.filter(hit => hit.specific);
+  const generic = allowed.filter(hit => !hit.specific);
+  const blocked = hits.filter(hit => hit.specific && hit.fund !== fund);
+
+  const donorTarget = donor => {
+    const program = programs.find(item => item.id === donor.defaultProgramId) || null;
+    return { donor, program, coa: program?.coaCode || donor.defaultCoa || baseline };
+  };
+  const strongDonors = donors.strong.map(donorTarget);
+  const donorAgrees = new Set(strongDonors.map(item => Number(item.coa))).size === 1;
+  if (strongDonors.length === 1) result.matchedDonorId = strongDonors[0].donor.id;
+  const donorProgram = new Set(strongDonors.map(item => item.program?.id)).size === 1 ? strongDonors[0].program : null;
+  const donorFund = donorAgrees ? fundOfCoa(master, strongDonors[0].coa) : '';
+  // A standing donor default never overrides a fund the donor wrote down for this transfer.
+  const donorFits = donorAgrees && (fund ? donorFund === fund : !(donorFund && signals.infaq));
+
+  const alias = result.companyAliasMatched;
+
+  const candidates = [
+    ...(learned ? [{ layer: 'LEARNED', coa: learned.coa, programId: learned.programId || null }] : []),
+    ...tails.map(program => ({ layer: 'CAMPAIGN_TAIL', coa: program.coaCode, programId: program.id })),
+    ...hits.filter(hit => hit.specific).map(hit => ({ layer: 'KEYWORD', coa: hit.program.coaCode, programId: hit.program.id, value: hit.keyword })),
+    ...(donorAgrees ? [{ layer: 'DONATUR_TETAP', coa: strongDonors[0].coa, programId: donorProgram?.id || null }] : [])
+  ];
+  const withAlternatives = decided => {
+    const seen = new Set([Number(decided.assignedCoa)]);
+    const others = candidates.filter(item => !seen.has(Number(item.coa)) && seen.add(Number(item.coa)));
+    if (others.length) decided.alternatives = others;
+    return decided;
+  };
+  const decide = decision => withAlternatives(assign(result, master, decision));
+  const hold = (reasoning, evidence) => withAlternatives(quarantine(result, master, reasoning, evidence));
+
+  // --- Arbitrate: strongest kind of evidence first. ---
+  if (tails.length > 1) {
+    return hold(`Kode ekor nominal cocok dengan beberapa program: ${tails.map(p => p.name).join(', ')}.`, {
+      type: 'tail_conflict', value: tails.map(p => p.id)
+    });
+  }
+  if (learned) {
+    if (tails.length && Number(tails[0].coaCode) !== Number(learned.coa)) {
+      return hold(`Koreksi manual sebelumnya dan kode unik '${tails[0].tailCode}' menunjuk akun yang berbeda.`, {
+        type: 'learned_tail_conflict', value: { key: learned.key, programId: tails[0].id }
+      });
+    }
+    return decide({
       coa: learned.coa, program: programs.find(item => item.id === learned.programId) || null,
       layer: 'LEARNED', confidence: 0.97,
       reasoning: `Sesuai koreksi manual sebelumnya untuk keterangan yang sama (${learned.count}x).`,
       evidence: { type: 'learned', value: { key: learned.key, count: learned.count } }
     });
   }
-
-  const amountDigits = String(Math.trunc(Math.abs(amount)));
-  const tailMatches = programs.filter(program => program.tailCode
-    && amountDigits.length >= String(program.tailCode).length
-    && amountDigits.endsWith(String(program.tailCode)));
-  if (tailMatches.length > 1) {
-    return quarantine(result, master, `Kode ekor nominal cocok dengan beberapa program: ${tailMatches.map(p => p.name).join(', ')}.`, {
-      type: 'tail_conflict', value: tailMatches.map(p => p.id)
-    });
-  }
-  const keywordDecision = findKeywordDecision(normalizedLabel, programs);
-  if (tailMatches.length === 1) {
-    const program = tailMatches[0];
-    const keywordProgram = keywordDecision.candidate && !keywordDecision.candidate.fuzzy ? keywordDecision.candidate.program : undefined;
+  if (tails.length === 1) {
     // The approved order keeps the tail code decisive; a contradicting keyword only lowers confidence
     // and is recorded so reviewers can filter these rows.
-    const contradicted = Boolean(keywordProgram && keywordProgram.id !== program.id);
-    return assign(result, master, {
+    const program = tails[0];
+    const keywordHit = hits.find(hit => hit.specific && !hit.fuzzy);
+    const otherProgram = Boolean(keywordHit && Number(keywordHit.program.coaCode) !== Number(program.coaCode));
+    const otherFund = Boolean(fund && fundOfCoa(master, program.coaCode) !== fund);
+    const contradicted = otherProgram || otherFund;
+    return decide({
       coa: program.coaCode, program, layer: 'CAMPAIGN_TAIL',
-      confidence: contradicted ? 0.8 : keywordProgram ? 0.97 : 0.95,
+      confidence: contradicted ? 0.8 : keywordHit ? 0.97 : 0.95,
       reasoning: `Nominal berakhiran kode unik '${program.tailCode}' untuk program ${program.name}.`
-        + (contradicted ? ` Peringatan: kata kunci '${keywordDecision.candidate.keyword}' mengarah ke program ${keywordProgram.name}; mohon periksa.` : ''),
-      evidence: contradicted
-        ? { type: 'tail_code', value: program.tailCode, contradictedByKeywordProgramId: keywordProgram.id }
-        : { type: 'tail_code', value: program.tailCode }
+        + (otherProgram ? ` Peringatan: kata kunci '${keywordHit.keyword}' mengarah ke program ${keywordHit.program.name}; mohon periksa.`
+          : otherFund ? ' Peringatan: jenis dana yang tertulis di keterangan berbeda dari program ini; mohon periksa.' : ''),
+      evidence: {
+        type: 'tail_code', value: program.tailCode,
+        ...(otherProgram ? { contradictedByKeywordProgramId: keywordHit.program.id } : {}),
+        ...(otherFund ? { contradictedByFund: fund } : {})
+      }
+    });
+  }
+  if (fund === 'MIXED') {
+    return hold('Keterangan menyebut zakat dan wakaf sekaligus; dana perlu dipisah manual.', {
+      type: 'fund_category_conflict', value: { signal: 'zakat+wakaf' }
     });
   }
 
-  const donorDecision = findDonorDecision(result.extractedSenderName, master.donors || []);
-  if (donorDecision.conflict.length > 1) {
-    return quarantine(result, master, `Nama pengirim cocok dengan beberapa donatur: ${donorDecision.conflict.map(item => item.name).join(', ')}.`, {
-      type: 'donor_conflict', value: donorDecision.conflict.map(item => item.id)
+  if (signals.joined) {
+    return hold('Keterangan menyebut infaq dan dana terikat sekaligus; dana perlu dipisah manual.', {
+      type: 'fund_category_conflict', value: { signal: `${FUND_LABEL[fund]}+infaq` }
     });
   }
-  const donor = donorDecision.donor;
-  const donorProgram = donor ? programs.find(item => item.id === donor.defaultProgramId) || null : null;
-  const donorCoa = donor ? donorProgram?.coaCode || donor.defaultCoa || master.settings.defaultBaselineCoa : 0;
-  const donorCategory = categoryForCoa(master, donorCoa);
-  // A zakat/wakaf-labelled transfer must not be auto-filed under a donor's non-matching default program.
-  const donorFundConflict = Object.keys(FUND_SIGNAL).some(key => FUND_SIGNAL[key].test(normalizedLabel) && donorCategory !== key);
-  if (donor && !donorFundConflict) {
-    const program = donorProgram;
-    const coa = donorCoa;
-    return assign(result, master, {
-      coa, program, layer: 'DONATUR_TETAP', confidence: 0.9,
-      reasoning: `Pengirim cocok dengan donatur terdaftar: ${donor.name}.`,
-      evidence: { type: 'donor', value: donor.id }
-    });
+  if (!fund && label.unclearFitrah) {
+    return hold("Kata 'fitrah' bisa berarti zakat fitrah atau nama orang; pastikan dulu.", { type: 'unclear_fund_word', value: 'fitrah' });
   }
 
-  if (keywordDecision.conflict.length > 1) {
-    return quarantine(result, master, `Kata kunci memiliki skor sama pada beberapa program: ${keywordDecision.conflict.map(c => c.program.name).join(', ')}.`, {
-      type: 'keyword_conflict', value: keywordDecision.conflict.map(c => ({ programId: c.program.id, keyword: c.keyword, score: c.score }))
-    });
-  }
-  if (keywordDecision.candidate) {
-    const { program, keyword, score, fuzzy } = keywordDecision.candidate;
-    const category = categoryForCoa(master, program.coaCode);
-    if (ZAKAT_RE.test(normalizedLabel) && category !== 'ZAKAT') {
-      return quarantine(result, master, `Keterangan menyebut zakat tetapi program '${program.name}' bukan akun zakat.`, {
-        type: 'fund_category_conflict', value: { signal: 'zakat', programId: program.id }
+  const useKeyword = ranked => {
+    const [best, ...rest] = ranked;
+    // Two programs claiming the very same words, or scoring the same, give no reason to prefer either.
+    const tied = rest.filter(hit => Number(hit.program.coaCode) !== Number(best.program.coaCode)
+      && (hit.score === best.score || (hit.priority === best.priority && hit.keyword === best.keyword)));
+    if (tied.length) {
+      return hold(`Kata kunci memiliki skor sama pada beberapa program: ${programNames([best, ...tied])}.`, {
+        type: 'keyword_conflict', value: [best, ...tied].map(hit => ({ programId: hit.program.id, keyword: hit.keyword, score: hit.score }))
       });
     }
-    if (WAKAF_RE.test(normalizedLabel) && category !== 'WAKAF') {
-      return quarantine(result, master, `Keterangan menyebut wakaf tetapi program '${program.name}' bukan akun wakaf.`, {
-        type: 'fund_category_conflict', value: { signal: 'wakaf', programId: program.id }
-      });
-    }
-    const signal = FUND_SIGNAL[category];
-    if (signal && !signal.test(normalizedLabel) && !signal.test(keyword)) {
-      return quarantine(result, master, `Kata kunci '${keyword}' mengarah ke dana ${category.toLowerCase()} terikat, tetapi keterangan tidak menyebut jenis dana tersebut.`, {
-        type: 'restricted_keyword_without_signal', value: { programId: program.id, keyword, category }
-      });
-    }
-    return assign(result, master, {
-      coa: program.coaCode, program, layer: 'KEYWORD', confidence: fuzzy ? 0.8 : 0.9,
-      reasoning: fuzzy
+    const { program, keyword, score, fuzzy } = best;
+    const rival = [...rest, ...blocked].find(hit => hit.specific && !hit.fuzzy && Number(hit.program.coaCode) !== Number(program.coaCode));
+    return decide({
+      coa: program.coaCode, program, layer: 'KEYWORD', confidence: fuzzy || rival ? 0.8 : 0.9,
+      reasoning: (fuzzy
         ? `Keterangan mirip kata kunci '${keyword}' (selisih satu huruf) pada program ${program.name}.`
-        : `Keterangan cocok dengan kata kunci '${keyword}' pada program ${program.name}.`,
+        : `Keterangan cocok dengan kata kunci '${keyword}' pada program ${program.name}.`)
+        + (rival ? ` Peringatan: kata kunci '${rival.keyword}' juga cocok dengan program ${rival.program.name}; mohon periksa.` : ''),
       evidence: fuzzy ? { type: 'keyword', value: keyword, score, fuzzy: true } : { type: 'keyword', value: keyword, score }
     });
+  };
+  const useDonor = () => decide({
+    coa: strongDonors[0].coa, program: donorProgram, layer: 'DONATUR_TETAP', confidence: 0.9,
+    reasoning: `Pengirim cocok dengan donatur terdaftar: ${strongDonors[0].donor.name}.`,
+    evidence: { type: 'donor', value: strongDonors[0].donor.id }
+  });
+
+  if (specific.length) return useKeyword(allowed);
+
+  if (fund === 'ZAKAT' && signals.infaq) {
+    return hold('Keterangan menyebut zakat dan infaq sekaligus tanpa jenis zakat; dana perlu dipisah manual.', {
+      type: 'fund_category_conflict', value: { signal: 'zakat+infaq' }
+    });
+  }
+  if (fund) {
+    if (donorFits) return useDonor();
+    const umbrella = umbrellaProgram(prepared, fund);
+    if (umbrella) {
+      return decide({
+        coa: umbrella.coaCode, program: umbrella, layer: 'KEYWORD', confidence: 0.8,
+        reasoning: `Keterangan menyebut ${FUND_LABEL[fund]} tanpa jenis; dicatat ke program induk ${umbrella.name}.`,
+        evidence: { type: 'fund_umbrella', value: FUND_LABEL[fund] }
+      });
+    }
+    return blocked.length
+      ? hold(`Keterangan menyebut ${FUND_LABEL[fund]} tetapi program '${blocked[0].program.name}' bukan akun ${FUND_LABEL[fund]}.`, {
+        type: 'fund_category_conflict', value: { signal: FUND_LABEL[fund], programId: blocked[0].program.id }
+      })
+      : hold('Transaksi zakat/wakaf tidak memiliki tujuan program yang cukup spesifik.', {
+        type: 'restricted_fund_without_program', value: label.text
+      });
+  }
+  if (blocked.length) {
+    const { program, keyword, fund: category } = blocked[0];
+    return hold(`Kata kunci '${keyword}' mengarah ke dana ${FUND_LABEL[category]} terikat, tetapi keterangan tidak menyebut jenis dana tersebut.`, {
+      type: 'restricted_keyword_without_signal', value: { programId: program.id, keyword, category }
+    });
   }
 
-  const alias = (master.companyAliases || []).find(item => containsPhrase(normalizedRaw, normalizeEvidence(item)));
+  if (donorFits) return useDonor();
+  if (strongDonors.length > 1 && !donorAgrees) {
+    return hold(`Nama pengirim cocok dengan beberapa donatur: ${donors.strong.map(item => item.name).join(', ')}.`, {
+      type: 'donor_conflict', value: donors.strong.map(item => item.id)
+    });
+  }
+  if (generic.length) return useKeyword(generic);
   if (alias) {
-    return assign(result, master, {
-      coa: master.settings.defaultBaselineCoa, layer: 'ORG_ALIAS', confidence: 0.9,
+    return decide({
+      coa: baseline, layer: 'ORG_ALIAS', confidence: 0.9,
       reasoning: 'Keterangan memuat alias lembaga tanpa program khusus; dialokasikan ke akun baseline.',
-      evidence: { type: 'organization_alias', value: alias }
+      evidence: { type: 'organization_alias', value: true }
     });
   }
-
-  if (ZAKAT_RE.test(normalizedLabel) || WAKAF_RE.test(normalizedLabel)) {
-    return quarantine(result, master, 'Transaksi zakat/wakaf tidak memiliki tujuan program yang cukup spesifik.', {
-      type: 'restricted_fund_without_program', value: normalizedLabel
-    });
-  }
-  if (DONATION_RE.test(normalizedLabel)) {
-    return assign(result, master, {
-      coa: master.settings.defaultBaselineCoa, layer: 'DONASI_UMUM', confidence: 0.8,
+  if (signals.donation) {
+    return decide({
+      coa: baseline, layer: 'DONASI_UMUM', confidence: 0.8,
       reasoning: 'Keterangan memuat istilah donasi umum tanpa program khusus.',
-      evidence: { type: 'generic_donation', value: normalizedLabel }
+      evidence: { type: 'generic_donation', value: label.text }
     });
+  }
+  if (donors.weak.length) {
+    return hold(donors.weak.length > 1
+      ? `Nama pengirim cocok dengan beberapa donatur: ${donors.weak.map(item => item.name).join(', ')}.`
+      : `Nama pengirim hanya mirip sebagian dengan donatur ${donors.weak[0].name}; pastikan orangnya sama.`, {
+      type: donors.weak.length > 1 ? 'donor_conflict' : 'donor_partial', value: donors.weak.map(item => item.id)
+    });
+  }
+  // Nothing but a person's name: no classifier can know the purpose, and names stay out of AI requests.
+  if (sanitized.nameOnly && !label.words.some(isGeneralWord)) {
+    return hold('Keterangan hanya berisi nama pengirim tanpa tujuan donasi.', { type: 'name_only', value: result.extractedSenderName });
   }
   return result;
 }
@@ -341,6 +333,14 @@ function applyAiResult(result, aiResult, master) {
   if (aiResult && aiResult.confidence >= threshold && aiResult.coa) {
     const program = (master.programs || []).find(item => item.id === aiResult.programId) || null;
     const coa = program?.coaCode || aiResult.coa;
+    // The same fund rule as the deterministic layers: AI may not move money between funds.
+    const fund = statedFund(findFundSignals(readLabel(result.cleanedLabel, result.extractedSenderName)));
+    if (fundOfCoa(master, coa) !== fund) {
+      return quarantine(result, master, `Rekomendasi AI (${program?.name || 'infak umum'}) ditolak: jenis dananya tidak tertulis di keterangan transaksi.`, {
+        type: 'ai_rejected',
+        value: { status: 'fund_category_conflict', provider: aiResult.provider, model: aiResult.model, programId: aiResult.programId || null }
+      });
+    }
     return assign(result, master, {
       coa, program, layer: 'AI_SEMANTIC', confidence: aiResult.confidence,
       reasoning: aiResult.reason || `Rekomendasi AI semantik (${master.settings.aiMode}).`,
@@ -380,7 +380,8 @@ export async function classifySingle(tx, master, options = {}) {
 
 export async function classifyBatch(rows, master, onProgress, options = {}) {
   if (!Array.isArray(rows) || !rows.length) return [];
-  const results = rows.map(row => classifyDeterministic(row, master, options));
+  const prepared = prepareMaster(master);
+  const results = rows.map(row => classifyDeterministic(row, master, { ...options, prepared }));
   const pending = [];
   const layerCounts = {};
   let completed = 0;
