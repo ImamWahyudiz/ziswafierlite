@@ -202,6 +202,11 @@ export const APP_DICT = {
         'backup.toast_restore_fail': 'Failed to restore backup: {msg}',
         'backup.confirm_reset': 'Reset all configurations to default? Changes will be lost.',
         'backup.toast_reset': 'Configuration reset to default',
+        'backup.learned_lbl': 'Clear remembered manual corrections (reused for identical descriptions)',
+        'backup.learned_btn': 'Clear Correction Memory',
+        'backup.learned_empty': 'Correction memory is already empty',
+        'backup.confirm_clear_learned': 'Clear {count} remembered corrections? Later classifications will no longer use them.',
+        'backup.learned_cleared': 'Correction memory cleared',
 
         'upload.title': 'Upload Bank Statement',
         'upload.subtitle': 'Upload an .xlsx or .csv statement file to classify.',
@@ -225,6 +230,8 @@ export const APP_DICT = {
         'layer.UNAUTHORIZED_FALLBACK': 'Unauthorized',
         'layer.MANUAL_OVERRIDE': 'Manual',
         'layer.ORG_ALIAS': 'Org Alias',
+        'layer.DONASI_UMUM': 'General Donation',
+        'layer.LEARNED': 'Learned',
 
         'dash.empty_title': 'No Transaction Data Yet',
         'dash.empty_sub': 'Upload a bank statement to start automated classification.',
@@ -551,6 +558,11 @@ export const APP_DICT = {
         'backup.toast_restore_fail': 'Gagal memulihkan backup: {msg}',
         'backup.confirm_reset': 'Reset semua konfigurasi ke default? Perubahan akan hilang.',
         'backup.toast_reset': 'Konfigurasi direset ke default',
+        'backup.learned_lbl': 'Hapus memori koreksi manual (dipakai ulang untuk keterangan yang sama)',
+        'backup.learned_btn': 'Hapus Memori Koreksi',
+        'backup.learned_empty': 'Memori koreksi sudah kosong',
+        'backup.confirm_clear_learned': 'Hapus {count} memori koreksi manual? Klasifikasi berikutnya tidak lagi memakainya.',
+        'backup.learned_cleared': 'Memori koreksi dihapus',
 
         'upload.title': 'Upload Mutasi Bank',
         'upload.subtitle': 'Unggah berkas mutasi .xlsx atau .csv untuk diklasifikasikan.',
@@ -574,6 +586,8 @@ export const APP_DICT = {
         'layer.UNAUTHORIZED_FALLBACK': 'Unauthorized',
         'layer.MANUAL_OVERRIDE': 'Manual',
         'layer.ORG_ALIAS': 'Yayasan',
+        'layer.DONASI_UMUM': 'Donasi Umum',
+        'layer.LEARNED': 'Dipelajari',
 
         'dash.empty_title': 'Belum Ada Data Transaksi',
         'dash.empty_sub': 'Upload mutasi bank untuk mulai klasifikasi otomatis.',

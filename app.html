@@ -472,6 +472,12 @@
                             <i class="fa-solid fa-clock-rotate-left"></i> <span class="btn-text" data-i18n="backup.restore_btn">Restore Auto Backup</span>
                         </button>
                     </div>
+                    <div class="backup-item">
+                        <div class="backup-label" data-i18n="backup.learned_lbl">Clear remembered manual corrections (reused for identical descriptions)</div>
+                        <button class="btn btn-ghost btn-sm" id="btn-clear-learned" title="Clear Correction Memory" data-i18n-title="backup.learned_btn">
+                            <i class="fa-solid fa-eraser"></i> <span class="btn-text" data-i18n="backup.learned_btn">Clear Correction Memory</span>
+                        </button>
+                    </div>
                     <div class="backup-item backup-item-danger">
                         <div class="backup-label" data-i18n="backup.reset_lbl">Reset everything to built-in default data</div>
                         <button class="btn btn-danger btn-sm" id="btn-reset-defaults" title="Reset to Default" data-i18n-title="backup.reset_btn">
@@ -514,8 +520,11 @@
                 <div class="layer-counters" id="layer-counters">
                     <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="lc-EXPENSE">0</b></span>
                     <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="lc-LEARNED">0</b></span>
                     <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="lc-DONATUR_TETAP">0</b></span>
                     <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="lc-DONASI_UMUM">0</b></span>
                     <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="lc-AI_SEMANTIC">0</b></span>
                     <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>
@@ -527,8 +536,11 @@
                 <div class="layer-counters mt-3 mb-3" id="done-layer-counters">
                     <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="done-lc-EXPENSE">0</b></span>
                     <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="done-lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="done-lc-LEARNED">0</b></span>
                     <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="done-lc-DONATUR_TETAP">0</b></span>
                     <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="done-lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="done-lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="done-lc-DONASI_UMUM">0</b></span>
                     <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="done-lc-AI_SEMANTIC">0</b></span>
                     <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="done-lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>
@@ -1046,8 +1058,11 @@
                 <div class="layer-counters" id="rescan-layer-counters">
                     <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="rescan-lc-EXPENSE">0</b></span>
                     <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="rescan-lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="rescan-lc-LEARNED">0</b></span>
                     <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="rescan-lc-DONATUR_TETAP">0</b></span>
                     <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="rescan-lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="rescan-lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="rescan-lc-DONASI_UMUM">0</b></span>
                     <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="rescan-lc-AI_SEMANTIC">0</b></span>
                     <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="rescan-lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>

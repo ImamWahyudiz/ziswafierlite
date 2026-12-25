@@ -7,7 +7,8 @@ import {
   addAlias, deleteAlias, batchDeleteAliases
 } from "./store/master_store.js";
 import { sanitizeInputText, sanitizeSlug, sanitizePhone, sanitizeCoaCode } from "./engine/sanitizer.js";
-import { classifyBatch } from "./engine/classifier.js";
+import { classifyBatch, CLASSIFICATION_LAYERS } from "./engine/classifier.js";
+import { learnFromCorrection, lookupLearned, clearLearned, getLearnedCount } from "./store/learned_store.js";
 import { testAIConnection, clearAiCache, resolveAiModel } from "./engine/ai_matcher.js";
 import { parseBankStatement, exportOdooExcel, exportOdooCsv } from "./services/excel_adapter.js";
 import {
@@ -1453,6 +1454,14 @@ document.getElementById('btn-export-json').addEventListener('click', () => {
   showToast(t('backup.toast_exported'), 'success');
 });
 
+document.getElementById('btn-clear-learned')?.addEventListener('click', () => {
+  const count = getLearnedCount();
+  if (!count) { showToast(t('backup.learned_empty'), 'info'); return; }
+  if (!confirm(t('backup.confirm_clear_learned', { count }))) return;
+  clearLearned();
+  showToast(t('backup.learned_cleared'), 'success');
+});
+
 document.getElementById('btn-restore-auto-backup')?.addEventListener('click', () => {
   if (!confirm(t('backup.confirm_restore'))) return;
   try {
@@ -1661,6 +1670,15 @@ function getLayerLabel(layer) {
   return val === key ? (layer || '-') : val;
 }
 
+// Remember a manual single-row COA pick so the same label is reused next time (see learned_store.js).
+// Parking a row in Unauthorized/Beban is not a classification lesson, so it is not learned.
+function learnFromRowCorrection(rowId, newCoa, master) {
+  const sys = getSystemCodes(master);
+  if (newCoa === sys.unauth || newCoa === sys.expense) return;
+  const row = getRows().find(r => r.id === rowId);
+  if (row) learnFromCorrection(row.cleanedLabel || row.rawLabel, null, newCoa);
+}
+
 function openTutorial(key) {
   const titleKey = `tut.${key}_title`;
   const htmlKey = `tut.${key}_html`;
@@ -1691,8 +1709,6 @@ async function processFile(file, merge, preparedRows = null) {
   const pct = document.getElementById('progress-pct');
   const progressBar = document.getElementById('upload-progress-bar');
 
-  const layerCounts = { EXPENSE: 0, CAMPAIGN_TAIL: 0, DONATUR_TETAP: 0, KEYWORD: 0, AI_SEMANTIC: 0, UNAUTHORIZED_FALLBACK: 0 };
-
   try {
     const parsed = preparedRows ? [...preparedRows] : await parseBankStatement(new Uint8Array(await file.arrayBuffer()), file.name);
     if (!parsed?.length) { showToast(t('upload.no_data'), 'error'); resetUploadUI(); return; }
@@ -1717,10 +1733,10 @@ async function processFile(file, merge, preparedRows = null) {
           if (el) el.textContent = counts[k];
         });
       }
-    });
+    }, { lookupLearned });
 
     // Update final layer counters for both progress & done screen
-    const finalCounts = { EXPENSE: 0, CAMPAIGN_TAIL: 0, DONATUR_TETAP: 0, KEYWORD: 0, AI_SEMANTIC: 0, UNAUTHORIZED_FALLBACK: 0 };
+    const finalCounts = Object.fromEntries(CLASSIFICATION_LAYERS.map(layer => [layer, 0]));
     classified.forEach(row => {
       if (row?.matchedLayer && finalCounts[row.matchedLayer] !== undefined) {
         finalCounts[row.matchedLayer]++;
@@ -1834,6 +1850,8 @@ function setupReportCategoryDropdown(currentVal = 'ALL') {
       { value: 'CAMPAIGN_TAIL', label: t('layer.CAMPAIGN_TAIL'), badge: t('layer.CAMPAIGN_TAIL') },
       { value: 'EXPENSE', label: t('layer.EXPENSE'), badge: String(sys.expense) },
       { value: 'ORG_ALIAS', label: t('layer.ORG_ALIAS'), badge: t('layer.ORG_ALIAS') },
+      { value: 'DONASI_UMUM', label: t('layer.DONASI_UMUM'), badge: t('layer.DONASI_UMUM') },
+      { value: 'LEARNED', label: t('layer.LEARNED'), badge: t('layer.LEARNED') },
       { value: 'AI_SEMANTIC', label: t('layer.AI_SEMANTIC'), badge: 'AI' },
       { value: 'MANUAL_OVERRIDE', label: t('layer.MANUAL_OVERRIDE'), badge: 'Manual' }
     ];
@@ -2520,6 +2538,7 @@ function initGlobalCoaPicker() {
     const coaEntry = master.coaList.find(c => c.code === newCoa);
 
     preserveScroll(() => {
+      learnFromRowCorrection(rowId, newCoa, master);
       updateRow(rowId, {
         assignedCoa: newCoa,
         assignedCoaName: coaEntry?.name || String(newCoa),
@@ -2603,6 +2622,7 @@ function onCoaChange(e) {
   const master = getMaster();
   const coaEntry = master.coaList.find(c => c.code === newCoa);
   preserveScroll(() => {
+    learnFromRowCorrection(id, newCoa, master);
     updateRow(id, {
       assignedCoa: newCoa,
       assignedCoaName: coaEntry?.name || String(newCoa),
@@ -2732,7 +2752,7 @@ async function execute5LayerRescan(targetIds = null) {
     if (rescanPct) rescanPct.textContent = '0%';
     if (rescanLabel) rescanLabel.textContent = t('rescan.progress', { done: 0, total: targetRows.length });
     rescanProgressBar?.setAttribute('aria-valuenow', '0');
-    ['EXPENSE', 'CAMPAIGN_TAIL', 'DONATUR_TETAP', 'KEYWORD', 'AI_SEMANTIC', 'UNAUTHORIZED_FALLBACK'].forEach(k => {
+    CLASSIFICATION_LAYERS.forEach(k => {
       const el = document.getElementById(`rescan-lc-${k}`);
       if (el) el.textContent = '0';
     });
@@ -2757,7 +2777,7 @@ async function execute5LayerRescan(targetIds = null) {
           if (el) el.textContent = counts[k];
         });
       }
-    });
+    }, { lookupLearned });
 
     // Brief delay to let amil see 100% completion
     await new Promise(resolve => setTimeout(resolve, 350));
@@ -2779,6 +2799,8 @@ async function execute5LayerRescan(targetIds = null) {
         matchedLayer: item.matchedLayer,
         confidence: item.confidence,
         reasoning: item.reasoning,
+        evidence: item.evidence,
+        matchedDonorId: item.matchedDonorId,
         isExpense: item.isExpense,
         isOverridden: false
       });

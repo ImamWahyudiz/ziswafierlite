@@ -763,6 +763,8 @@ body {
 .dot-keyword { background: var(--warning); }
 .dot-ai { background: var(--accent); }
 .dot-unauth { background: var(--muted); }
+.dot-learned { background: var(--accent2); }
+.dot-alias, .dot-umum { background: var(--emerald); }
 
 .upload-done {
     background: var(--surface);
@@ -1454,12 +1456,13 @@ body {
 .badge-campaign-tail { background: rgba(167, 139, 250, 0.15); color: var(--accent2); border: 1px solid var(--accent2); }
 .badge-donatur-tetap { background: rgba(52, 211, 153, 0.15); color: var(--emerald); border: 1px solid var(--emerald); }
 .badge-keyword { background: rgba(251, 191, 36, 0.15); color: var(--warning); border: 1px solid var(--warning); }
-.badge-org-alias { background: rgba(52, 211, 153, 0.15); color: var(--emerald); border: 1px solid var(--emerald); }
+.badge-org-alias, .badge-donasi-umum { background: rgba(52, 211, 153, 0.15); color: var(--emerald); border: 1px solid var(--emerald); }
 .tut-list { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; }
 .tut-list li { line-height: 1.5; }
 .badge-ai-semantic { background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid var(--accent); }
 .badge-unauthorized-fallback { background: rgba(248, 113, 113, 0.15); color: var(--rose); border: 1px solid var(--rose); }
 .badge-manual-override { background: rgba(139, 153, 176, 0.15); color: var(--muted); border: 1px solid var(--muted); }
+.badge-learned { background: rgba(167, 139, 250, 0.15); color: var(--accent2); border: 1px solid var(--accent2); }
 
 .badge-unauthorized { background: rgba(248, 113, 113, 0.15); color: var(--rose); border: 1px solid var(--rose); }
 .badge-manual { background: rgba(139, 153, 176, 0.15); color: var(--muted); border: 1px solid var(--muted); }

@@ -949,6 +949,46 @@ await ok("classifier derives AI account locally from an accepted program ID", as
   }
 });
 
+await ok("classifyBatch runs AI calls with bounded concurrency, one call per distinct label, correct row mapping", async () => {
+  const originalFetch = globalThis.fetch;
+  aiMatcher.clearAiCache();
+  aiMatcher.resetCircuitBreaker();
+  let calls = 0, inFlight = 0, maxInFlight = 0;
+  const labels = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]; // odd positions -> prog-test, even -> no match
+  globalThis.fetch = async (_url, options) => {
+    const body = String(options.body || "");
+    const idx = labels.findIndex(label => body.includes(`semantic khusus ${label}`));
+    const itemId = (body.match(/cx-\d+/) || [])[0];
+    calls++; inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise(resolve => setTimeout(resolve, (labels.length - idx) * 12)); // earlier labels finish last
+    inFlight--;
+    const decision = idx % 2 === 0
+      ? { item_id: itemId, program_id: "prog-test", confidence: 0.92, reason: "sesuai" }
+      : { item_id: itemId, program_id: null, confidence: 0, reason: "tidak cocok" };
+    return { ok: true, status: 200, json: async () => ({ output_text: JSON.stringify({ decisions: [decision] }) }) };
+  };
+  try {
+    const master = JSON.parse(JSON.stringify(M));
+    master.programs = AI_PROGRAMS;
+    master.settings = { ...master.settings, ...AI_SETTINGS };
+    const rows = labels.map((label, i) => tx(`cx-${i}`, `semantic khusus ${label}`, 100000 + i * 1000));
+    rows.push(tx("cx-6", "semantic khusus alpha", 150000)); // duplicate label of cx-0
+    rows.push(tx("cx-7", "semantic khusus beta", 160000));  // duplicate label of cx-1
+    const out = await classifyBatch(rows, master);
+    assert.strictEqual(calls, labels.length, "one provider call per distinct label");
+    assert.ok(maxInFlight >= 2 && maxInFlight <= 4, `maxInFlight=${maxInFlight}`);
+    out.forEach((row, i) => {
+      const labelIdx = i < labels.length ? i : i === 6 ? 0 : 1;
+      assert.strictEqual(row.id, rows[i].id);
+      assert.strictEqual(row.matchedLayer, labelIdx % 2 === 0 ? "AI_SEMANTIC" : "UNAUTHORIZED_FALLBACK", row.id);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    aiMatcher.clearAiCache();
+    aiMatcher.resetCircuitBreaker();
+  }
+});
+
 await ok("AI isolates labels and rejects unknown IDs, direct COA, bad confidence, and wrong identity", async () => {
   const originalFetch = globalThis.fetch;
   let call = 0;
@@ -1054,6 +1094,155 @@ await ok("LANDING_DICT and APP_DICT have full en/id key parity and non-empty val
       assert.ok(dict.id[k].trim().length > 0, `${name}.id[${k}] empty`);
     }
   }
+});
+
+console.log("== UNIT: SENDER PATTERNS ==");
+await ok("sender extracted from TRF DARI with numeric reference segment", () => {
+  assert.strictEqual(cleanTransactionText("TRF DARI - 123456 - BUDI SANTOSO", []).extractedSenderName, "BUDI SANTOSO");
+});
+await ok("sender extracted from BI-FAST CR and SWITCHING CR formats", () => {
+  assert.strictEqual(cleanTransactionText("BI-FAST CR TRANSFER DR 100426 BUDI SANTOSO", []).extractedSenderName, "BUDI SANTOSO");
+  assert.strictEqual(cleanTransactionText("SWITCHING CR TRF DR 100426 SITI AMINAH", []).extractedSenderName, "SITI AMINAH");
+  assert.strictEqual(cleanTransactionText("SWITCHING CR TRANSFER DR 100426 SITI AMINAH", []).extractedSenderName, "SITI AMINAH");
+});
+await ok("donation note words are cut off the extracted sender name", () => {
+  const s = (label) => cleanTransactionText(label, []).extractedSenderName;
+  assert.strictEqual(s("BI-FAST CR TRANSFER DR 100426 BUDI SANTOSO infaq jumat"), "BUDI SANTOSO");
+  assert.strictEqual(s("SWITCHING CR TRF DR 100426 SITI AMINAH untuk zakat fitrah"), "SITI AMINAH");
+  assert.strictEqual(s("TRF DARI - 123456 - BUDI SANTOSO sedekah subuh"), "BUDI SANTOSO");
+  assert.strictEqual(s("0102/Ftscy/Ws95271 50000.00 Rio Kurnia Setyawa wakaf"), "Rio Kurnia Setyawa");
+  // nothing but a note: no person name
+  assert.strictEqual(s("SWITCHING CR TRF DR 100426 INFAQ JUMAT"), null);
+  // names that merely look like donation words stay intact
+  assert.strictEqual(s("BI-FAST CR TRANSFER DR 100426 AMAL HAKIM"), "AMAL HAKIM");
+  assert.strictEqual(s("TRF DARI - SINTA PATIMAH"), "SINTA PATIMAH");
+});
+await ok("QRIS aggregator and merchant labels have no person sender", () => {
+  assert.strictEqual(cleanTransactionText("QR DSKL QURBAN", []).extractedSenderName, null);
+  assert.strictEqual(cleanTransactionText("QR 123 456 MASJID ISLAM CENTER", []).extractedSenderName, null);
+  assert.strictEqual(cleanTransactionText("BIAYA PEMINDAHBUKUAN E-BANKING", []).extractedSenderName, null);
+});
+
+console.log("== UNIT: CLASSIFIER EVAL HARNESS ==");
+const { evaluate } = await import("./classifier_eval.js");
+const evalFixture = JSON.parse(readFileSync(new URL("./fixtures/classifier_cases.json", import.meta.url), "utf8"));
+const detTx = (rawLabel, rawAmount) => classifyDeterministic({ id: "t", rawDate: "2026-01-01", rawLabel, rawAmount }, structuredClone(DEFAULT_MASTER_DATA));
+await ok("classifier eval harness reports coverage and precision on fixtures", () => {
+  const report = evaluate(evalFixture.cases, structuredClone(DEFAULT_MASTER_DATA), classifyDeterministic);
+  console.log(`    eval: total=${report.total} decided=${report.decided} coverage=${report.coverage.toFixed(2)} precision=${report.precision.toFixed(2)}`);
+  assert.strictEqual(report.total, evalFixture.cases.length);
+  assert.deepStrictEqual(report.wrongCases, []);
+  assert.strictEqual(report.precision, 1);
+  assert.ok(report.coverage >= 0.5);
+});
+
+await ok("restricted program keyword without fund signal is quarantined", () => {
+  const r = detTx("sumbangan masjid kampung", 100000);
+  assert.notStrictEqual(r.assignedCoa, 40203201);
+  assert.strictEqual(r.matchedLayer, "UNAUTHORIZED_FALLBACK");
+  assert.strictEqual(r.evidence?.type, "restricted_keyword_without_signal");
+});
+await ok("restricted program keyword with explicit fund signal still classifies", () => {
+  assert.strictEqual(detTx("wakaf pesantren", 100000).assignedCoa, 40203201);
+  assert.strictEqual(detTx("zakat fitrah", 100000).assignedCoa, 40100102);
+  assert.strictEqual(detTx("fitrah", 100000).assignedCoa, 40100102);
+});
+await ok("donor with non-zakat default program sending zakat label is not auto-filed", () => {
+  const r = detTx("Trf Dari - Donatur Contoh 01 - zakat fitrah", 100000);
+  assert.notStrictEqual(r.assignedProgramId, "prog-sdq-subuh");
+  assert.notStrictEqual(r.matchedLayer, "DONATUR_TETAP");
+});
+await ok("donor sending label without fund signal still uses default program", () => {
+  assert.strictEqual(detTx("Trf Dari - Donatur Contoh 01 - transfer", 100000).assignedProgramId, "prog-sdq-subuh");
+});
+
+await ok("tail code contradicted by keyword keeps approved order but is flagged with lower confidence", () => {
+  const r = detTx("Zakat fitrah keluarga", 50302);
+  assert.strictEqual(r.matchedLayer, "CAMPAIGN_TAIL");
+  assert.strictEqual(r.assignedProgramId, "prog-gizi");
+  assert.strictEqual(r.confidence, 0.8);
+  assert.strictEqual(r.evidence.contradictedByKeywordProgramId, "prog-zkt-fitrah");
+});
+await ok("tail code agreeing with keyword is boosted and tail alone still decides", () => {
+  const agree = detTx("Zakat fitrah", 50007);
+  assert.strictEqual(agree.matchedLayer, "CAMPAIGN_TAIL");
+  assert.strictEqual(agree.confidence, 0.97);
+  const alone = detTx("transfer", 50302);
+  assert.strictEqual(alone.matchedLayer, "CAMPAIGN_TAIL");
+  assert.strictEqual(alone.assignedProgramId, "prog-gizi");
+});
+
+await ok("zero and non-numeric amounts are quarantined as invalid, valid ones unaffected", () => {
+  for (const bad of [0, NaN, "abc", null, undefined]) {
+    const r = detTx("infaq", bad);
+    assert.strictEqual(r.matchedLayer, "UNAUTHORIZED_FALLBACK", `amount ${String(bad)}`);
+    assert.strictEqual(r.evidence?.type, "invalid_amount", `amount ${String(bad)}`);
+  }
+  assert.strictEqual(detTx("infaq", 100000).matchedLayer, "KEYWORD");
+  assert.strictEqual(detTx("biaya admin", -6500).matchedLayer, "EXPENSE");
+});
+
+await ok("single-edit typo in a long keyword matches with lower confidence and fuzzy evidence", () => {
+  const exact = detTx("bayar fidyah ramadhan", 100000);
+  assert.strictEqual(exact.matchedLayer, "KEYWORD");
+  for (const typo of ["bayar fidiyah ramadhan", "bayar fidyha ramadhan"]) {
+    const r = detTx(typo, 100000);
+    assert.strictEqual(r.matchedLayer, "KEYWORD", typo);
+    assert.strictEqual(r.assignedCoa, exact.assignedCoa, typo);
+    assert.strictEqual(r.evidence.fuzzy, true, typo);
+    assert.strictEqual(r.confidence, 0.8, typo);
+  }
+  assert.strictEqual(exact.evidence.fuzzy, undefined);
+});
+await ok("fuzzy keyword matching ignores short tokens and two-edit differences", () => {
+  // An empty layer means "no deterministic rule" (AI-eligible, quarantined later).
+  assert.strictEqual(detTx("sumor desa", 100000).matchedLayer, "");
+  assert.strictEqual(detTx("bayar fidxxah ramadhan", 100000).matchedLayer, "");
+});
+
+console.log("== UNIT: LEARNED CORRECTIONS ==");
+const learnedStore = await import("../js/store/learned_store.js");
+const learnedOpts = { lookupLearned: learnedStore.lookupLearned };
+const detLearned = (rawLabel, rawAmount) => classifyDeterministic({ id: "t", rawDate: "2026-01-01", rawLabel, rawAmount }, structuredClone(DEFAULT_MASTER_DATA), learnedOpts);
+await ok("learn key ignores digits, case, and bank prefix noise", () => {
+  const { normalizeLearnKey } = learnedStore;
+  assert.strictEqual(normalizeLearnKey("TRF DARI - Budi - infaq jumat 123456"), normalizeLearnKey("Trf Dari - Budi - Infaq Jumat 987654"));
+  assert.strictEqual(normalizeLearnKey("infaq"), "");
+  assert.strictEqual(normalizeLearnKey(""), "");
+});
+await ok("a learned correction is reused as LEARNED layer, other labels are untouched", () => {
+  learnedStore.clearLearned();
+  assert.strictEqual(detLearned("pembayaran xyz bapak budi", 100000).matchedLayer, "");
+  learnedStore.learnFromCorrection("pembayaran xyz bapak budi", null, 40202201);
+  const r = detLearned("Pembayaran XYZ Bapak Budi 555", 100000);
+  assert.strictEqual(r.matchedLayer, "LEARNED");
+  assert.strictEqual(r.assignedCoa, 40202201);
+  assert.strictEqual(r.confidence, 0.97);
+  assert.strictEqual(r.evidence.type, "learned");
+  assert.strictEqual(detLearned("pembayaran xyz", 100000).matchedLayer, "");
+  assert.strictEqual(detLearned("bapak budi", 100000).matchedLayer, "");
+});
+await ok("learned memory never overrides expense or invalid amount and ignores stale COA", () => {
+  learnedStore.clearLearned();
+  learnedStore.learnFromCorrection("pembayaran xyz bapak budi", null, 40202201);
+  assert.strictEqual(detLearned("pembayaran xyz bapak budi", -5000).matchedLayer, "EXPENSE");
+  assert.strictEqual(detLearned("pembayaran xyz bapak budi", 0).evidence.type, "invalid_amount");
+  learnedStore.learnFromCorrection("lain lagi kegiatan", null, 99999999);
+  assert.strictEqual(detLearned("lain lagi kegiatan", 100000).matchedLayer, "");
+});
+await ok("conflicting corrections for one label disable the learned entry; clearLearned empties memory", () => {
+  learnedStore.clearLearned();
+  learnedStore.learnFromCorrection("pembayaran xyz bapak budi", null, 40202201);
+  learnedStore.learnFromCorrection("pembayaran xyz bapak budi", null, 40202301);
+  assert.strictEqual(learnedStore.lookupLearned("pembayaran xyz bapak budi"), null);
+  learnedStore.clearLearned();
+  assert.strictEqual(learnedStore.lookupLearned("pembayaran xyz bapak budi"), null);
+});
+await ok("classification without learned options is unchanged", () => {
+  learnedStore.clearLearned();
+  learnedStore.learnFromCorrection("pembayaran xyz bapak budi", null, 40202201);
+  assert.strictEqual(detTx("pembayaran xyz bapak budi", 100000).matchedLayer, "");
+  learnedStore.clearLearned();
 });
 
 console.log("== E2E PARITY: sample/inputt.xlsx vs sample/output.xlsx ==");
