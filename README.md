@@ -75,11 +75,24 @@ Lembaga pengelola Zakat, Infak, Sedekah, dan Wakaf (ZISWAF) memproses ribuan tra
 
 ## 🧠 Arsitektur 5-Layer Hybrid Classification Pipeline
 
-Setiap baris mutasi bank diproses secara sekuensial dan deterministik melalui arsitektur pipa 5 lapis:
+Setiap baris mutasi bank diproses secara deterministik melalui arsitektur 5 lapis:
 
 <p align="center">
   <img src="./docs/pipeline-5layer.svg" alt="Arsitektur 5-Layer Hybrid Classification Pipeline" width="760" />
 </p>
+
+Setiap lapis lebih dulu melaporkan bukti yang dilihatnya, lalu satu penengah memilih akun. Lapis yang kalah tetap dicatat, sehingga perbedaan antar-lapis bisa ditinjau. Urutan kekuatan buktinya (sama untuk unggah, klasifikasi tunggal, dan pemindaian ulang):
+
+1. **Sanitizer** — membuang noise bank, mengekstrak nama pengirim, menyeragamkan ejaan (*sodaqoh*, *infak*, *zkt*), dan menyambung kata yang terpotong bank (*Y Atim*, *Is Yarat*).
+2. **Beban** — nominal negatif atau frasa biaya bank yang eksplisit. Nominal nol/tidak valid masuk karantina.
+3. **Dipelajari** — keterangan yang sama persis dengan yang pernah Anda koreksi manual (disimpan lokal di peramban; dapat dihapus di tab Backup). Jika bertentangan dengan kode ekor, masuk karantina.
+4. **Kode Ekor** — digit akhir nominal cocok dengan kode ekor program. Jika kata kunci menunjuk program lain, keyakinan diturunkan ke 0,80 dan ditandai untuk ditinjau.
+5. **Kata Kunci program khusus** — tujuan yang ditulis donatur mengalahkan program default donatur. Keterangan zakat/wakaf hanya boleh masuk ke akun zakat/wakaf, dan sebaliknya.
+6. **Donatur Tetap** — nama lengkap pengirim cocok dengan donatur terdaftar. Kecocokan satu kata saja tidak cukup.
+7. **Kata umum** — sedekah, infaq, doa, atau nama lembaga masuk ke akun infak umum.
+8. **AI semantik (opsional)** dan **karantina *Unauthorized*** — setiap kasus ambigu, konflik, atau hanya berisi nama orang masuk karantina, tidak pernah dipilih berdasarkan urutan data.
+
+Periksa konfigurasi hasil ekspor dengan `node docs/audit-config.mjs ziswaf-config.json`: kata kunci yang tidak pernah bisa menang, donatur satu kata, dan akun yang tidak dikenal akan didaftar.
 
 ---
 
@@ -104,7 +117,7 @@ Setiap baris mutasi bank diproses secara sekuensial dan deterministik melalui ar
 ## 🔒 Privasi & Keamanan Data
 
 - **100% Client-Side Processing**: Seluruh kalkulasi, pembersihan teks, dan pembuatan berkas Excel dieksekusi di RAM browser Anda menggunakan JavaScript.
-- **Zero Server Telemetry**: Tidak ada rekaman transaksi bank, nama pengirim, atau nominal keuangan yang dikirim ke server mana pun.
+- **Zero Server Telemetry**: Aplikasi tidak mengirim rekaman transaksi ke server milik kami. Pengecualian: jika Anda sendiri mengaktifkan AI cloud (Gemini/OpenAI), keterangan transaksi yang belum terpetakan secara lokal, daftar program, dan alias lembaga dikirim langsung ke penyedia pilihan Anda. Daftar donatur terdaftar tidak dikirim, tetapi teks keterangan transaksi dapat memuat nama pengirim. Mode AI bawaan adalah **OFF**, dan Ollama lokal tidak mengirim data keluar perangkat.
 - **Aman untuk Evaluasi Lembaga**: Amil dapat menguji file mutasi riil tanpa khawatir melanggar kerahasiaan data perbankan nasabah.
 
 ---
@@ -153,10 +166,16 @@ Header kolom otomatis dikenali dari format perbankan:
 - **Partner / Pengirim**: `partner`, `pengirim`, `nama`
 
 ### 2. Master Data
-- **COA**: Kolom wajib `NO AKUN`, `NAMA AKUN`. Opsional: `KATEGORI`.
+- **COA**: Kolom wajib `NO AKUN`, `NAMA AKUN`. Opsional: `KATEGORI`. Kode akun berupa angka, boleh bertitik atau bergaris (`4.1.01.001`), tanpa huruf.
 - **Program**: Kolom wajib `ID`, `NAMA PROGRAM`. Opsional: `COA`, `KODE EKOR`, `KEYWORDS`, `DESKRIPSI`.
 - **Donatur**: Kolom wajib `NAMA`. Opsional: `NO HP`, `PROGRAM DEFAULT`.
 - **Alias**: Kolom wajib `ALIAS`.
+
+**Menyesuaikan dengan lembaga Anda**
+- Kategori bebas ditulis, tetapi akun zakat dan wakaf harus menyebut kata *zakat* atau *wakaf* di kategori atau nama akunnya (misalnya `Dana Zakat`, `Waqf`). Tabel COA menampilkan dana yang terbaca.
+- `KODE EKOR` minimal 3 angka. Format kolomnya sebagai teks di Excel agar nol di depan tidak hilang.
+- **Gabung** hanya mengubah isi yang ada di berkas; sel kosong mempertahankan nilai lama. **Timpa** mengarahkan program dan donatur lama yang kehilangan akunnya ke karantina, tidak pernah ke infak umum.
+- **Backup > Cek Konfigurasi** mendaftar akun, program, dan kata kunci yang tidak bisa bekerja.
 
 > 💡 Gunakan tombol **Template** pada tiap sub-tab Konfigurasi di dalam aplikasi untuk mengunduh contoh file Excel.
 

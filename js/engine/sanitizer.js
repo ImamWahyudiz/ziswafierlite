@@ -1,3 +1,5 @@
+import { canonicalize, isNoteWord } from "./lexicon.js";
+
 /**
  * Engine-level Indonesian Islamic spelling normalization (institution-agnostic).
  * Canonicalizes common orthographic variants so keyword matching is robust
@@ -44,6 +46,14 @@ export function normalizeForMatch(text) {
     .toLowerCase();  // return lowercase for consistent substring matching
 }
 
+/** Keeps only the leading name tokens; null when the text starts with a note word. */
+function cutDonationNote(name) {
+  const tokens = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const cut = tokens.findIndex(isNoteWord);
+  if (cut === -1) return tokens.join(' ');
+  return cut === 0 ? null : tokens.slice(0, cut).join(' ');
+}
+
 export function cleanTransactionText(rawLabel, companyAliases) {
   let workingLabel = String(rawLabel || '');
   
@@ -52,53 +62,64 @@ export function cleanTransactionText(rawLabel, companyAliases) {
   const nameFromNotes = (notes) => {
     const segs = notes.replace(/dana\d{8}[a-z0-9]+/gi, '').split('-').map((s) => s.trim()).filter(Boolean);
     let i = 0;
-    while (i < segs.length - 1 && BANKISH.test(segs[i])) i++;
+    // Skip bank/e-wallet names and pure reference numbers ("Trf Dari - 123456 - NAME").
+    while (i < segs.length - 1 && (BANKISH.test(segs[i]) || /^\d+$/.test(segs[i]))) i++;
     return segs[i] || '';
   };
 
+  // First matching pattern wins. Order matters. Add new bank formats here, one entry each.
+  const NAME = "([A-Za-z][\\w\\s.,'-]{1,60})";
+  const SENDER_PATTERNS = [
+    // "BIFAST - Trf Dari - {bank?} - {name} - {notes}"
+    { re: /^bifast\s*-\s*trf\s*dari\s*-\s*([^-]+?)\s*-\s*(.+)$/i, extract: (m) => nameFromNotes(m[2]) },
+    // "Trf Dari - {rest}"
+    { re: /^trf\s*dari\s*-\s*(.+)$/i, extract: (m) => nameFromNotes(m[1]) },
+    // "{prefix} - Trf Dari - {rest}"  e.g. "100426 - Trf Dari - Amelia"
+    { re: /^.+?\s*-\s*trf\s*dari\s*-\s*(.+)$/i, extract: (m) => nameFromNotes(m[1]) },
+    // "{prefix} {amount} {Name}" e.g. "0102/Ftscy/Ws95271 50000.00 Rio Kurnia Setyawa"
+    { re: new RegExp('\\d+\\.\\d{2}\\s+' + NAME + '$'), extract: (m) => m[1].trim() },
+    // "{MM/DD} {TRX-CODE} {Name}"  e.g. "02/07 Zn2W1 Abdul Ridwan" (BCA format)
+    { re: new RegExp('^\\d{2}\\/\\d{2}\\s+\\S+\\s+' + NAME + '$'), extract: (m) => m[1].trim() },
+    // "BI-FAST CR TRANSFER DR {ref} {Name}" and "SWITCHING CR TRF|TRANSFER DR {ref} {Name}"
+    { re: new RegExp('^(?:bi-?fast|switching)\\s+cr\\s+(?:transfer|trf)\\s+(?:dr\\s+)?\\d+\\s+' + NAME + '$', 'i'), extract: (m) => m[1].trim() }
+  ];
+
   let extractedSenderName = null;
-
-  // Pattern 1: "BIFAST - Trf Dari - {bank?} - {name} - {notes}"
-  const regex1 = /^bifast\s*-\s*trf\s*dari\s*-\s*([^-]+?)\s*-\s*(.+)$/i;
-  const match1 = workingLabel.match(regex1);
-  if (match1) {
-    extractedSenderName = nameFromNotes(match1[2]);
-  } else {
-    // Pattern 2: starts with "Trf Dari - {rest}"
-    const regex2 = /^trf\s*dari\s*-\s*(.+)$/i;
-    const match2 = workingLabel.match(regex2);
-    if (match2) {
-      extractedSenderName = nameFromNotes(match2[1]);
-    } else {
-      // Pattern 3: "{prefix} - Trf Dari - {rest}"  e.g. "100426 - Trf Dari - Amelia"
-      const regex3 = /^.+?\s*-\s*trf\s*dari\s*-\s*(.+)$/i;
-      const match3 = workingLabel.match(regex3);
-      if (match3) {
-        extractedSenderName = nameFromNotes(match3[1]);
-      } else {
-// Pattern 4: "{prefix} {amount} {Name}" e.g. "0102/Ftscy/Ws95271 50000.00 Rio Kurnia Setyawa"
-      const regex4 = /\d+\.\d{2}\s+([A-Za-z][\w\s.,'-]{1,60})$/;
-      const match4 = workingLabel.match(regex4);
-      if (match4) {
-        extractedSenderName = match4[1].trim();
-      } else {
-          // Pattern 5: "{MM/DD} {TRX-CODE} {Name}"  e.g. "02/07 Zn2W1 Abdul Ridwan" (BCA format)
-          const regex5 = /^\d{2}\/\d{2}\s+\S+\s+([A-Za-z][\w\s.,'-]{1,60})$/;
-          const match5 = workingLabel.match(regex5);
-          if (match5) {
-            extractedSenderName = match5[1].trim();
-          }
-        }
-      }
-    }
+  for (const pattern of SENDER_PATTERNS) {
+    const match = workingLabel.match(pattern.re);
+    if (match) { extractedSenderName = pattern.extract(match); break; }
   }
+  const senderField = extractedSenderName;
+  // "{memo} - Trf Dari - ..." : the text before the marker is the donor's own memo.
+  const memo = (workingLabel.match(/^(.+?)\s*-\s*trf\s*dari\s*-/i)?.[1] || '').trim();
+  const memoText = /^(?:bi-?fast|\d+)$/i.test(memo) ? '' : memo;
 
+  // Longest alias first, whole words only: "YIC" must not be cut out of a longer word.
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let companyAliasMatched = false;
-  for (const alias of companyAliases || []) {
-    if (!alias || !String(alias).trim()) continue;
-    if (new RegExp(escapeRe(String(alias).trim()), 'gi').test(workingLabel)) companyAliasMatched = true;
-    workingLabel = workingLabel.replace(new RegExp(escapeRe(String(alias).trim()), 'gi'), ' ');
+  const aliases = (companyAliases || []).map((alias) => String(alias || '').trim()).filter((alias) => /[a-z0-9]/i.test(alias)).sort((a, b) => b.length - a.length);
+  for (const alias of aliases) {
+    const stripped = workingLabel.replace(new RegExp(`(^|[^a-z0-9])${alias.split(/[^a-z0-9]+/i).filter(Boolean).map(escapeRe).join('[^a-z0-9]+')}(?=$|[^a-z0-9])`, 'gi'), '$1 ');
+    if (stripped !== workingLabel) companyAliasMatched = true;
+    workingLabel = stripped;
+  }
+  // The bank also cuts long texts: "... Rumah Wakaf Rim" still names "Rumah Wakaf Rimba", not a wakaf gift.
+  const labelWords = workingLabel.trim().split(/\s+/);
+  // Two words are enough only when they name a fund, because then a wrong reading moves money. An alias that
+  // itself opens with a donation word ("Wakaf Produktif ...") cannot be told apart from a purpose.
+  // "pembangunan rumah wakaf" states no other fund, so there the two words are the purpose.
+  const statesFund = (words) => /(?:^| )(?:infaq|infak|sedekah|zakat|wakaf)(?= |$)/.test(canonicalize(words.join(' ')));
+  const namesFund = (words) => /(?:^| )(?:zakat|wakaf)(?= |$)/.test(canonicalize(words.join(' ')));
+  const endsWithCutAlias = (full, count) => !isNoteWord(full[0]) && labelWords.length > count
+    && (count >= 3 || (count === 2 && full.length > 2 && namesFund(full.slice(0, 2)) && statesFund(labelWords.slice(0, -2))))
+    && labelWords.slice(-count).every((word, i) => i < count - 1 ? word.toLowerCase() === full[i] : full[i].startsWith(word.toLowerCase()));
+  for (const alias of companyAliasMatched ? [] : aliases) {
+    const full = alias.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const count = full.findIndex((_, i) => endsWithCutAlias(full, i + 1)) + 1;
+    if (!count) continue;
+    workingLabel = labelWords.slice(0, -count).join(' ');
+    companyAliasMatched = true;
+    break;
   }
   
   workingLabel = workingLabel.replace(
@@ -146,6 +167,7 @@ export function cleanTransactionText(rawLabel, companyAliases) {
   
   if (extractedSenderName) {
     extractedSenderName = extractedSenderName.replace(/dana\d{8}[a-z0-9]+/gi, '');
+    extractedSenderName = cutDonationNote(extractedSenderName);
   }
   
   if (extractedSenderName) {
@@ -154,7 +176,14 @@ export function cleanTransactionText(rawLabel, companyAliases) {
     }
   }
   
-  return { cleanedLabel: workingLabel, extractedSenderName, companyAliasMatched };
+  // True only when the bank format itself proves the row holds a sender name and nothing else.
+  const nameOnly = Boolean(extractedSenderName) && !memoText && !companyAliasMatched && /trf\s*dari\s*-/i.test(String(rawLabel || ''))
+    && extractedSenderName === senderField.trim().replace(/\s+/g, ' ')
+    && String(rawLabel).trim().toLowerCase().endsWith(extractedSenderName.toLowerCase())
+    && /^[a-z\s.,']+$/i.test(extractedSenderName)
+    && extractedSenderName.split(' ').length <= 4 && extractedSenderName.split(' ').every((token) => token.length <= 14);
+
+  return { cleanedLabel: workingLabel, extractedSenderName, companyAliasMatched, memoText, nameOnly };
 }
 
 /**
@@ -212,14 +241,35 @@ export function sanitizePhone(phone, maxLen = 25) {
   return str;
 }
 
+// Digits with optional dots, dashes or spaces, and optionally " - account name" behind them.
+const COA_CODE_RE = /^\s*(\d(?:[\d.\s-]*\d)?)(?:\s+[-–]\s+\D.*)?\s*$/;
+
 /**
  * Sanitizes account/COA code:
- * - Returns positive integer or null if invalid
+ * - Returns positive integer or null if invalid. Letters are refused: dropping them would make
+ *   "ZKT-01" and "INF-01" the same account.
  */
 export function sanitizeCoaCode(code) {
-  if (code === null || code === undefined || code === '') return null;
-  const num = parseInt(String(code).replace(/\D/g, ''), 10);
-  if (isNaN(num) || num <= 0 || num > 999999999999) return null;
-  return num;
+  const written = String(code ?? '').match(COA_CODE_RE)?.[1];
+  if (!written) return null;
+  const num = parseInt(written.replace(/\D/g, ''), 10);
+  return num > 0 && num <= 999999999999 ? num : null;
+}
+
+/** The code as the institution writes it ("4.1.01.001", "0101"); '' when plain digits already say it all. */
+export function writtenCoaCode(code) {
+  const written = String(code ?? '').match(COA_CODE_RE)?.[1] || '';
+  return written && written !== String(sanitizeCoaCode(written)) ? written : '';
+}
+
+/**
+ * Why a tail code cannot be used, or '' when it can. Short or all-zero codes match ordinary amounts.
+ */
+export function tailCodeProblem(tailCode) {
+  const value = String(tailCode ?? '');
+  if (!value) return '';
+  if (!/^\d+$/.test(value)) return `Kode ekor '${value}' harus berupa angka.`;
+  if (value.length < 3) return `Kode ekor '${value}' minimal 3 angka. Di Excel, format kolomnya sebagai teks agar angka nol di depan tidak hilang.`;
+  return /^0+$/.test(value) ? `Kode ekor '${value}' cocok dengan nominal biasa; pakai angka lain.` : '';
 }
 

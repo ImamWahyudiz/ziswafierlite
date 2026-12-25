@@ -28,7 +28,7 @@ export const DEFAULT_MASTER_DATA = {
 
   // Priority and keyword specificity drive L4 matching; equal top scores are quarantined.
   programs: [
-    // === SPECIFIC PROGRAMS (checked first) ===
+    // === SPECIFIC PROGRAMS (own account; outrank generic programs at equal priority) ===
     {
       id: "prog-gizi",
       name: "Bantuan Gizi Santri & Pangan Dhuafa",
@@ -77,8 +77,8 @@ export const DEFAULT_MASTER_DATA = {
       parentCoaCode: null,
       hiddenKeywords: [],
       keywords: [
-        "sedekah qran", "mushaf", "braile", "quran isyarat", "infaq quran", "wakaf quran", "segedah quran",
-        "quran", "al-quran", "alquran", "al quran", "mushaf", "wakaf quran", "sedekah quran",
+        "sedekah qran", "mushaf", "braile", "quran isyarat", "infaq quran", "segedah quran",
+        "quran", "al-quran", "alquran", "al quran", "sedekah quran",
         "karpet masjid", "sarana ibadah", "infaq alquran", "infaq al-quran"
       ],
       description: "Distribusi mushaf Al-Qur'an ke pelosok negeri serta penyediaan karpet dan sarana tempat ibadah."
@@ -208,13 +208,13 @@ export const DEFAULT_MASTER_DATA = {
       description: "Wakaf pembangunan fisik asrama santri, ruang belajar tahfidz, dan sarana masjid pesantren."
     },
 
-    // === GENERIC PROGRAMS (checked LAST) ===
+    // === GENERIC PROGRAMS (baseline account; array position does not matter) ===
     {
       id: "prog-sdq-subuh",
       name: "Infak Operasional Pendidikan",
       coaCode: 40201001,
       tailCode: "",
-      keywords: ["makan", "makan santri", "makan pondok", "mkan santri", "alhamdulillah", "bismillah",
+      keywords: ["makan", "makan pondok", "mkan santri", "alhamdulillah", "bismillah",
         "hamba allah", "untuk penghafal quran", "program pondok", "beasiswa santri",
         "doa", "untuk santri", "operasional pondok", "untuk masjid",
         "untuk pesantren", "semoga berkah", "semoga bermanfaat",

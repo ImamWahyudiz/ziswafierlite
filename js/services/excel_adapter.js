@@ -148,13 +148,20 @@ export async function parseBankStatement(fileBuffer, sourceName = '') {
     return transactions;
 }
 
-export function exportOdooExcel(transactions) {
+/** Account number as the institution writes it ("4.1.01.001"); plain codes stay numbers. */
+function accountNumberOf(coaList) {
+  const written = new Map((coaList || []).filter(coa => coa.displayCode).map(coa => [Number(coa.code), coa.displayCode]));
+  return transaction => written.get(Number(transaction.assignedCoa)) || transaction.assignedCoa || '';
+}
+
+export function exportOdooExcel(transactions, coaList = []) {
     const XLSX = globalThis.XLSX;
     if (!XLSX) throw new Error("SheetJS (XLSX) library not loaded");
     const header = ['DATE', 'ACCOUNT NUMBER', 'ACCOUNT NAME', 'NOMINAL', 'KETERANGAN'];
+    const accountNumber = accountNumberOf(coaList);
     const rows = transactions.map(t => [
         t.rawDate,
-        t.assignedCoa || '',
+        accountNumber(t),
         safeSpreadsheetText(accountNameOf(t)),
         Number(t.rawAmount) || 0,
         safeSpreadsheetText(t.rawLabel)
@@ -165,7 +172,8 @@ export function exportOdooExcel(transactions) {
     return new Uint8Array(XLSX.write(wb, {bookType: 'xlsx', type: 'array'}));
 }
 
-export function exportOdooCsv(transactions) {
+export function exportOdooCsv(transactions, coaList = []) {
+    const accountNumber = accountNumberOf(coaList);
     const escapeField = (field) => {
         const text = String(field ?? '');
         return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -175,7 +183,7 @@ export function exportOdooCsv(transactions) {
     for (const t of transactions) {
         const row = [
             t.rawDate,
-            t.assignedCoa || '',
+            accountNumber(t),
             safeSpreadsheetText(accountNameOf(t)),
             Number(t.rawAmount) || 0,
             safeSpreadsheetText(t.rawLabel)
