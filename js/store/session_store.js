@@ -1,3 +1,5 @@
+import { categoryGroup } from "../engine/evidence.js";
+
 const MAX_ROWS = 10_000;
 const subscribers = new Set();
 const STORAGE_KEY_SESSION = "ziswaf_demo_session_rows_v1";
@@ -220,6 +222,20 @@ export function bulkPatchRows(patchMap) {
   notify();
 }
 
+/** Follows an account that was renumbered or renamed, so rows and exports keep pointing at it. */
+export function remapAccount({ from, to, name }) {
+  const uses = r => Number(r.assignedCoa) === from || (r.alternatives || []).some(item => Number(item.coa) === from);
+  if (!rows.some(uses)) return;
+  const nextRows = rows.map(r => uses(r) ? canonicalizeRow({
+    ...r,
+    ...(Number(r.assignedCoa) === from ? { assignedCoa: to, assignedCoaName: name } : {}),
+    alternatives: r.alternatives ? r.alternatives.map(item => Number(item.coa) === from ? { ...item, coa: to } : item) : r.alternatives
+  }) : r);
+  persistRows(nextRows);
+  rows = nextRows;
+  notify();
+}
+
 export function deleteRows(ids) {
   const set = new Set(ids);
   const nextRows = rows.filter(r => !set.has(r.id));
@@ -408,22 +424,13 @@ export function getProgramTotals(programs) {
 }
 
 export function getCategoryTotals(coaList) {
-  const categoryByCode = new Map((coaList || []).map(coa => [Number(coa.code), String(coa.category || 'LAINNYA').trim()]));
-  const labelFor = category => {
-    const upper = category.toUpperCase();
-    if (upper === 'ZAKAT') return 'Zakat';
-    if (upper === 'WAKAF') return 'Wakaf';
-    if (upper === 'DSKL') return 'DSKL';
-    if (upper.includes('INFAK') || upper.includes('SEDEKAH')) return 'Infak / Sedekah';
-    return category || 'Lainnya';
-  };
+  const groupByCode = new Map((coaList || []).map(coa => [Number(coa.code), categoryGroup(coa)]));
   const result = {};
 
   rows.forEach(r => {
     if (r.isExpense || r.rawAmount <= 0 || r.matchedLayer === 'UNAUTHORIZED_FALLBACK') return;
-    const category = categoryByCode.get(Number(r.assignedCoa));
-    if (!category || category.toUpperCase() === 'BEBAN') return;
-    const label = labelFor(category);
+    const label = groupByCode.get(Number(r.assignedCoa));
+    if (!label) return;
     result[label] = (result[label] || 0) + r.rawAmount;
   });
 

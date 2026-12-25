@@ -2,7 +2,7 @@
  * Evidence collectors. Each function looks at one signal and reports what it saw; none of them
  * decides an account. The arbiter in classifier.js compares the reports, so layers cannot hide each other.
  */
-import { buildVocabulary, canonicalize } from "./lexicon.js";
+import { buildVocabulary, canonicalize, isGeneralWord } from "./lexicon.js";
 
 const HONORIFIC_RE = /^\s*(?:bapak|bpk|pak|ibu|bu|dr\.?|drs\.?|prof\.?|hj?\.?|ustaz(?:ah)?|ust\.?|kh\.?|mrs?\.?|miss|ms\.?)\s+/i;
 const FUZZY_MIN_LENGTH = 6;
@@ -15,8 +15,14 @@ const ALSO_A_NAME = new Set(['fitrah', 'fitri', 'fitr', 'maal', 'mal', 'amal', '
 const BEFORE_FITRAH_RE = /^(?:qr|bayar|beras|uang|untuk|titip|maal|fidyah|\d+)$/;
 const AFTER_FITRAH_RE = /^(?:jiwa|orang|keluarga|\d+)$/;
 
+// Words that open a memo, never a name.
+const MEMO_WORDS = new Set(['program', 'paket', 'bantu', 'bantuan', 'peduli', 'dana', 'iuran', 'patungan', 'titip', 'titipan', 'dari']);
+
 const DONATION_WORD_RE = /(?:^| )(?:donasi|sedekah|infaq|amal|sumbangan|bantuan|bismillah|alhamdulillah|hamba allah|semoga|doa|penghafalquran)(?= |$)/;
 const INFAQ_WORD_RE = /(?:^| )(?:sedekah|infaq)(?= |$)/;
+
+// One typo touches at most two neighbouring letters, so in a word of six or more either end survives.
+const endsOf = word => [`^${word.slice(0, 2)}`, `${word.slice(-2)}$`];
 
 /** Everything about a master that does not depend on the row; batches build it once. */
 export function prepareMaster(master) {
@@ -31,16 +37,79 @@ export function prepareMaster(master) {
     keywords: [...new Set([...(program.keywords || []), ...(program.hiddenKeywords || [])]
       .map(keyword => canonicalize(keyword, vocabulary)).filter(Boolean))]
   }));
-  const keywordWords = new Set(items.flatMap(item => item.keywords.flatMap(keyword => keyword.split(' '))));
-  return { vocabulary, keywordWords, programs: items };
+  const keywordWords = new Set();
+  // Keywords by first word, so a row only looks at the few that can start at one of its words.
+  const keywordIndex = new Map();
+  const fuzzyIndex = new Map();
+  const addTo = (index, key, value) => index.has(key) ? index.get(key).push(value) : index.set(key, [value]);
+  for (const item of items) {
+    item.words = new Set(item.keywords.flatMap(keyword => keyword.split(' ')));
+    for (const keyword of item.keywords) {
+      const parts = keyword.split(' ');
+      if (parts.length === 1 && keyword.length >= FUZZY_MIN_LENGTH) endsOf(keyword).forEach(key => addTo(fuzzyIndex, key, { item, keyword }));
+      parts.forEach(part => keywordWords.add(part));
+      addTo(keywordIndex, parts[0], { item, keyword, parts });
+    }
+  }
+  return { vocabulary, keywordWords, keywordIndex, fuzzyIndex, programs: items };
 }
 
-/** 'ZAKAT', 'WAKAF' or '' (unrestricted/infaq). Falls back to the account name when the category is missing. */
+const EXPENSE_RE = /^(?:dana )?(?:beban|biaya|pengeluaran|penyaluran|pendistribusian|expenses?)(?= |$)/;
+const NOT_THIS_FUND_RE = /(?:^| )(?:non|bukan|selain|luar|tanpa)(?: dana)? (?:zakat|wakaf)(?:(?: dan| atau| maupun)? (?:zakat|wakaf))*(?= |$)/g;
+const canonicalField = value => canonicalize(String(value || '').replace(/\s+-\s+/g, ' '));
+
+/** Funds a category or account name mentions: any of 'ZAKAT', 'WAKAF', 'INFAQ'. "Non Zakat" is not zakat. */
+function fundsMentioned(text) {
+  const words = text.replace(NOT_THIS_FUND_RE, ' ').split(' ');
+  const funds = new Set();
+  if (words.some(word => word === 'zakat' || word === 'fitrah')) funds.add('ZAKAT');
+  if (words.includes('wakaf')) funds.add('WAKAF');
+  if (words.some(word => word === 'infaq' || word === 'sedekah')) funds.add('INFAQ');
+  return funds;
+}
+
+function isExpenseAccount(coa) {
+  const [category, name] = [canonicalField(coa?.category), canonicalField(coa?.name)];
+  if (EXPENSE_RE.test(category)) return true;
+  // "Biaya Pendidikan Dhuafa" under an infaq category is a program people give to, not an expense.
+  return EXPENSE_RE.test(name) && !(/^biaya(?= |$)/.test(name) && fundsMentioned(category).size > 0);
+}
+
+/** True when a name alone settles the fund, unrestricted infaq included. */
+export const namesOneFund = name => fundsMentioned(canonicalField(name)).size === 1;
+
+/**
+ * 'ZAKAT', 'WAKAF' or '' (unrestricted/infaq). Institutions word their categories freely ("Dana Zakat",
+ * "Waqf"), so the category decides when it names one fund, and the account name when it names none.
+ */
+export function fundOfAccount(coa) {
+  if (!coa || isExpenseAccount(coa)) return '';
+  const category = fundsMentioned(canonicalField(coa.category));
+  const name = canonicalField(coa.name);
+  if (category.size === 1 && !category.has('INFAQ')) return [...category][0];
+  const receipt = name.match(/^penerimaan (?:dana )?(zakat|wakaf)(?= |$)/)?.[1];
+  const named = fundsMentioned(name);
+  if (named.size !== 1 || named.has('INFAQ')) return '';
+  return category.has('INFAQ') && category.size === 1 ? (receipt || '').toUpperCase() : [...named][0];
+}
+
+/** The fund, 'EXPENSE', or '' for unrestricted receipts. */
+export const accountKind = coa => isExpenseAccount(coa) ? 'EXPENSE' : fundOfAccount(coa);
+
+/** The number now stands for something else: name and kind both changed. A new name alone is a rename. */
+export const isOtherAccount = (before, after) => String(before.name).toLowerCase() !== String(after.name).toLowerCase()
+  && accountKind(before) !== accountKind(after);
+
 export function fundOfCoa(master, code) {
-  const coa = (master.coaList || []).find(item => Number(item.code) === Number(code));
-  const category = String(coa?.category || '').trim().toUpperCase();
-  if (category === 'ZAKAT' || category === 'WAKAF') return category;
-  return String(coa?.name || '').toUpperCase().match(/^PENERIMAAN (?:DANA )?(ZAKAT|WAKAF)\b/)?.[1] || '';
+  return fundOfAccount((master.coaList || []).find(item => Number(item.code) === Number(code)));
+}
+
+/** Chart group of an account; null for expense accounts, which are not receipts. */
+export function categoryGroup(coa) {
+  if (isExpenseAccount(coa)) return null;
+  const fund = fundOfAccount(coa);
+  if (fund) return fund === 'ZAKAT' ? 'Zakat' : 'Wakaf';
+  return fundsMentioned(canonicalField(coa?.category)).has('INFAQ') ? 'Infak / Sedekah' : String(coa?.category || '').trim() || 'Lainnya';
 }
 
 /**
@@ -84,15 +153,6 @@ export function findFundSignals(label) {
   return signals;
 }
 
-function occurrences(words, phrase) {
-  const parts = phrase.split(' ');
-  const found = [];
-  for (let i = 0; i + parts.length <= words.length; i++) {
-    if (parts.every((part, j) => words[i + j] === part)) found.push([i, i + parts.length]);
-  }
-  return found;
-}
-
 /**
  * Best keyword hit per program, strongest first. A hit lying inside a longer hit of an equally or higher
  * ranked program is dropped: "sedekah jumat" explains the word "jumat", so "jumat" is not separate evidence.
@@ -100,14 +160,20 @@ function occurrences(words, phrase) {
  */
 export function findKeywordHits(label, prepared, fund) {
   const hits = [];
-  for (const item of prepared.programs) {
-    for (const keyword of item.keywords) {
-      for (const [start, end] of occurrences(label.words, keyword)) {
-        const insideKnownName = label.registered && Array.from({ length: end - start }, (_, i) => start + i).every(i => label.nameIndexes.has(i));
-        if (!insideKnownName) hits.push({ ...item, keyword, start, end });
-      }
+  // A registered donor's name is only a name. Banks also put memo and name in one field ("Paket Gizi
+  // Santri Anggie"), so for an unknown sender a one-word keyword needs a second word from a memo or from the
+  // same program beside it; "Fajar Nugroho" and "Cahaya Putri" have none.
+  const nameWords = [...label.nameIndexes].map(i => label.words[i]);
+  const supported = (word, item) => isGeneralWord(word)
+    || nameWords.some(other => other !== word && (isGeneralWord(other) || MEMO_WORDS.has(other) || item.words.has(other)));
+  label.words.forEach((word, start) => {
+    for (const { item, keyword, parts } of prepared.keywordIndex.get(word) || []) {
+      if (!parts.every((part, j) => label.words[start + j] === part)) continue;
+      const insideName = parts.every((_, j) => label.nameIndexes.has(start + j));
+      if (insideName && (label.registered || (parts.length === 1 && !supported(word, item)))) continue;
+      hits.push({ ...item, keyword, start, end: start + parts.length });
     }
-  }
+  });
   const explained = hit => hits.some(other => other.program.id !== hit.program.id && other.fund === fund
     && (hit.fund !== fund || other.priority >= hit.priority)
     && other.start <= hit.start && other.end >= hit.end && other.end - other.start > hit.end - hit.start);
@@ -127,19 +193,18 @@ const rank = hit => ({ ...hit, score: hit.priority * 10000 + (hit.specific ? 100
 const byScore = (a, b) => b.score - a.score || String(a.program.id).localeCompare(String(b.program.id));
 
 /** One typo in a long single-word keyword. Names are skipped, and general words never get this benefit twice. */
-function findFuzzyHits(label, { programs, vocabulary, keywordWords }, specificOnly) {
+function findFuzzyHits(label, { fuzzyIndex, vocabulary, keywordWords }, specificOnly) {
   const words = label.words.filter((word, i) => word.length >= FUZZY_MIN_LENGTH && !label.nameIndexes.has(i)
     && !vocabulary.has(word) && !keywordWords.has(word) && !NOT_A_TYPO.has(word));
   if (!words.length) return [];
-  const hits = [];
-  for (const item of programs) {
-    if (specificOnly && !item.specific) continue;
-    const keyword = item.keywords
-      .filter(candidate => candidate.length >= FUZZY_MIN_LENGTH && !candidate.includes(' ') && words.some(word => editDistanceAtMostOne(word, candidate)))
-      .sort((a, b) => b.length - a.length)[0];
-    if (keyword) hits.push({ ...item, keyword, fuzzy: true });
+  const best = new Map();
+  for (const word of words) {
+    for (const { item, keyword } of endsOf(word).flatMap(key => fuzzyIndex.get(key) || [])) {
+      if ((specificOnly && !item.specific) || !editDistanceAtMostOne(word, keyword)) continue;
+      if (!best.has(item) || keyword.length > best.get(item).length) best.set(item, keyword);
+    }
   }
-  return hits;
+  return [...best].map(([item, keyword]) => ({ ...item, keyword, fuzzy: true }));
 }
 
 /** True when a and b differ by at most one insertion, deletion, substitution or adjacent swap. */

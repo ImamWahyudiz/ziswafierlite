@@ -43,6 +43,8 @@ Arbiter order, strongest kind of evidence first:
 
 Words that are also names ("fitrah", "amal", "hafiz") count only outside the sender name. When a label could be either, or joins two funds ("zakat dan infaq"), it goes to quarantine.
 
+Custom masters: categories are free text, so ask `fundOfAccount(coa)` / `categoryGroup(coa)` in `evidence.js` for the fund, never compare `category` yourself. A zakat/wakaf baseline account takes no unrestricted gifts (`restricted_baseline`). Programs or donors on the quarantine account have no destination yet (`no_account_assigned`). `coa.code` is the numeric key; `coa.displayCode` keeps notation such as `4.1.01.001` for the UI and export.
+
 If nothing matches exactly, single-word keywords of 6+ chars tolerate one typo (confidence 0.8, `evidence.fuzzy`), never inside the sender name. `js/engine/config_audit.js` (`node docs/audit-config.mjs <config.json>`) runs every keyword through this resolver and lists the ones that cannot reach their own program.
 
 An empty `matchedLayer` from `classifyDeterministic` means "no rule" (AI-eligible); `classifySingle/Batch` turn it into quarantine. `test/classifier_eval.js` + `test/fixtures/classifier_cases.json` hold labelled cases: add one when you change resolver behaviour. `docs/audit-sender-coverage.mjs` reports sender-extraction rate on the local datasets.
@@ -52,6 +54,8 @@ Sender names are cut at the first donation note word (`cutDonationNote` in `sani
 Every result carries structured `evidence` (`tail_code`, `donor`, `keyword`, `*_conflict`, `ai`, ...). Keep fail-closed behaviour: anything ambiguous goes to quarantine, never to an array-order pick.
 
 AI contract (`ai_matcher.js`): providers are only Gemini, OpenAI, Ollama; one label per request; model returns `program_id` (enum of master programs) or null, never a COA — the app derives the COA from the master. Responses are strictly validated; cache key is a fingerprint of provider/model/programs/system accounts/aliases; only `accepted_candidate`/`no_match` are cached. Name-only rows are never sent; for other rows the cleaned label goes out as is, so it can still contain the sender's name.
+
+Master import: merge overwrites only non-blank fields; replace parks leftover programs/donors on quarantine and reports them in `warnings`; wrong references inside the file reject the whole import. Renumbering an account fires `onAccountChanged`, which `app.js` uses to update session rows and learned corrections.
 
 Data flow: `excel_adapter.parseBankStatement` -> `classifyBatch(rows, master)` -> `session_store` (rows, filters, merge/dedupe by date+amount+normalized-label fingerprint, 10,000-row cap) -> `app.js` UI -> `excel_adapter` SIAK export. `master_store.js` owns COA/programs/donors/aliases/settings, validates relations (orphan COA, duplicate ids/tail codes), and commits candidate state to localStorage before swapping in-memory state. Status of a row (unauthorized/expense) must come from `matchedLayer`/`isExpense`, not hardcoded COA numbers. COA names have one canonical field (`assignedCoaName`).
 

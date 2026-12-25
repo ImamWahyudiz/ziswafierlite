@@ -7,7 +7,7 @@
 import { cleanTransactionText } from "./sanitizer.js";
 import { canonicalize, isGeneralWord } from "./lexicon.js";
 import { classifySemanticBatchClient } from "./ai_matcher.js";
-import { findDonors, findFundSignals, findKeywordHits, fundOfCoa, prepareMaster, readLabel } from "./evidence.js";
+import { findDonors, findFundSignals, findKeywordHits, accountKind, fundOfCoa, isOtherAccount, prepareMaster, readLabel } from "./evidence.js";
 
 export { editDistanceAtMostOne } from "./evidence.js";
 
@@ -70,7 +70,7 @@ function quarantine(result, master, reasoning, evidence = null) {
 }
 
 const programNames = items => items.map(item => item.program.name).join(', ');
-const FUND_LABEL = { ZAKAT: 'zakat', WAKAF: 'wakaf' };
+const FUND_LABEL = { ZAKAT: 'zakat', WAKAF: 'wakaf', EXPENSE: 'beban' };
 
 /** A program account is allowed only when its fund equals the fund the donor wrote ('' = none written). */
 function statedFund(signals) {
@@ -122,7 +122,8 @@ export function classifyDeterministic(tx, master, options = {}) {
   const fund = statedFund(signals);
 
   const learnedEntry = options.lookupLearned?.(result.cleanedLabel);
-  const learned = learnedEntry && master.coaList.some(coa => Number(coa.code) === Number(learnedEntry.coa))
+  const learnedAccount = learnedEntry && master.coaList.find(coa => Number(coa.code) === Number(learnedEntry.coa));
+  const learned = learnedAccount && !(learnedEntry.account && isOtherAccount(learnedEntry.account, learnedAccount))
     && (!learnedEntry.programId || programs.some(item => item.id === learnedEntry.programId)) ? learnedEntry : null;
 
   const amountDigits = String(Math.trunc(Math.abs(amount)));
@@ -162,8 +163,11 @@ export function classifyDeterministic(tx, master, options = {}) {
     if (others.length) decided.alternatives = others;
     return decided;
   };
-  const decide = decision => withAlternatives(assign(result, master, decision));
   const hold = (reasoning, evidence) => withAlternatives(quarantine(result, master, reasoning, evidence));
+  // A program or donor parked on the quarantine account has no destination yet.
+  const decide = decision => Number(decision.coa) === Number(master.settings.defaultUnauthorizedCoa)
+    ? hold(`${decision.reasoning} Akun tujuannya belum diatur.`, { type: 'no_account_assigned', value: { layer: decision.layer, programId: decision.program?.id || null } })
+    : withAlternatives(assign(result, master, decision));
 
   // --- Arbitrate: strongest kind of evidence first. ---
   if (tails.length > 1) {
@@ -256,6 +260,7 @@ export function classifyDeterministic(tx, master, options = {}) {
   }
   if (fund) {
     if (donorFits) return useDonor();
+    if (generic.length) return useKeyword(generic);
     const umbrella = umbrellaProgram(prepared, fund);
     if (umbrella) {
       return decide({
@@ -286,6 +291,13 @@ export function classifyDeterministic(tx, master, options = {}) {
     });
   }
   if (generic.length) return useKeyword(generic);
+  // The general account can itself be a zakat, wakaf or expense account; gifts without a stated fund may not go there.
+  const baselineFund = accountKind(master.coaList.find(coa => Number(coa.code) === Number(baseline)));
+  if (baselineFund && (alias || signals.donation)) {
+    return hold(`Akun umum (baseline) adalah akun ${FUND_LABEL[baselineFund]}, sedangkan keterangan tidak menyebut ${FUND_LABEL[baselineFund]}.`, {
+      type: 'restricted_baseline', value: baselineFund
+    });
+  }
   if (alias) {
     return decide({
       coa: baseline, layer: 'ORG_ALIAS', confidence: 0.9,
@@ -339,6 +351,11 @@ function applyAiResult(result, aiResult, master) {
       return quarantine(result, master, `Rekomendasi AI (${program?.name || 'infak umum'}) ditolak: jenis dananya tidak tertulis di keterangan transaksi.`, {
         type: 'ai_rejected',
         value: { status: 'fund_category_conflict', provider: aiResult.provider, model: aiResult.model, programId: aiResult.programId || null }
+      });
+    }
+    if (Number(coa) === Number(master.settings.defaultUnauthorizedCoa)) {
+      return quarantine(result, master, `AI memilih ${program?.name || 'akun karantina'}, tetapi akun tujuannya belum diatur.`, {
+        type: 'no_account_assigned', value: { layer: 'AI_SEMANTIC', programId: program?.id || null }
       });
     }
     return assign(result, master, {

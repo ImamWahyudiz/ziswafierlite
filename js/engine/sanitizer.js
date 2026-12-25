@@ -1,4 +1,4 @@
-import { isNoteWord } from "./lexicon.js";
+import { canonicalize, isNoteWord } from "./lexicon.js";
 
 /**
  * Engine-level Indonesian Islamic spelling normalization (institution-agnostic).
@@ -102,6 +102,24 @@ export function cleanTransactionText(rawLabel, companyAliases) {
     const stripped = workingLabel.replace(new RegExp(`(^|[^a-z0-9])${alias.split(/[^a-z0-9]+/i).filter(Boolean).map(escapeRe).join('[^a-z0-9]+')}(?=$|[^a-z0-9])`, 'gi'), '$1 ');
     if (stripped !== workingLabel) companyAliasMatched = true;
     workingLabel = stripped;
+  }
+  // The bank also cuts long texts: "... Rumah Wakaf Rim" still names "Rumah Wakaf Rimba", not a wakaf gift.
+  const labelWords = workingLabel.trim().split(/\s+/);
+  // Two words are enough only when they name a fund, because then a wrong reading moves money. An alias that
+  // itself opens with a donation word ("Wakaf Produktif ...") cannot be told apart from a purpose.
+  // "pembangunan rumah wakaf" states no other fund, so there the two words are the purpose.
+  const statesFund = (words) => /(?:^| )(?:infaq|infak|sedekah|zakat|wakaf)(?= |$)/.test(canonicalize(words.join(' ')));
+  const namesFund = (words) => /(?:^| )(?:zakat|wakaf)(?= |$)/.test(canonicalize(words.join(' ')));
+  const endsWithCutAlias = (full, count) => !isNoteWord(full[0]) && labelWords.length > count
+    && (count >= 3 || (count === 2 && full.length > 2 && namesFund(full.slice(0, 2)) && statesFund(labelWords.slice(0, -2))))
+    && labelWords.slice(-count).every((word, i) => i < count - 1 ? word.toLowerCase() === full[i] : full[i].startsWith(word.toLowerCase()));
+  for (const alias of companyAliasMatched ? [] : aliases) {
+    const full = alias.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const count = full.findIndex((_, i) => endsWithCutAlias(full, i + 1)) + 1;
+    if (!count) continue;
+    workingLabel = labelWords.slice(0, -count).join(' ');
+    companyAliasMatched = true;
+    break;
   }
   
   workingLabel = workingLabel.replace(
@@ -223,14 +241,35 @@ export function sanitizePhone(phone, maxLen = 25) {
   return str;
 }
 
+// Digits with optional dots, dashes or spaces, and optionally " - account name" behind them.
+const COA_CODE_RE = /^\s*(\d(?:[\d.\s-]*\d)?)(?:\s+[-–]\s+\D.*)?\s*$/;
+
 /**
  * Sanitizes account/COA code:
- * - Returns positive integer or null if invalid
+ * - Returns positive integer or null if invalid. Letters are refused: dropping them would make
+ *   "ZKT-01" and "INF-01" the same account.
  */
 export function sanitizeCoaCode(code) {
-  if (code === null || code === undefined || code === '') return null;
-  const num = parseInt(String(code).replace(/\D/g, ''), 10);
-  if (isNaN(num) || num <= 0 || num > 999999999999) return null;
-  return num;
+  const written = String(code ?? '').match(COA_CODE_RE)?.[1];
+  if (!written) return null;
+  const num = parseInt(written.replace(/\D/g, ''), 10);
+  return num > 0 && num <= 999999999999 ? num : null;
+}
+
+/** The code as the institution writes it ("4.1.01.001", "0101"); '' when plain digits already say it all. */
+export function writtenCoaCode(code) {
+  const written = String(code ?? '').match(COA_CODE_RE)?.[1] || '';
+  return written && written !== String(sanitizeCoaCode(written)) ? written : '';
+}
+
+/**
+ * Why a tail code cannot be used, or '' when it can. Short or all-zero codes match ordinary amounts.
+ */
+export function tailCodeProblem(tailCode) {
+  const value = String(tailCode ?? '');
+  if (!value) return '';
+  if (!/^\d+$/.test(value)) return `Kode ekor '${value}' harus berupa angka.`;
+  if (value.length < 3) return `Kode ekor '${value}' minimal 3 angka. Di Excel, format kolomnya sebagai teks agar angka nol di depan tidak hilang.`;
+  return /^0+$/.test(value) ? `Kode ekor '${value}' cocok dengan nominal biasa; pakai angka lain.` : '';
 }
 

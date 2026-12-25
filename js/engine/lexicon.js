@@ -46,7 +46,7 @@ const NOTE_WORDS = new Set(['sedekah', 'infaq', 'zakat', 'wakaf', 'donasi', 'qur
 const canonicalToken = token => CANONICAL.get(token) || (/^bis+mil+a/.test(token) || /^bismil+ah/.test(token) ? 'bismillah' : token);
 
 /** True for words of general donation language, as opposed to words taken from one master's keywords. */
-export const isGeneralWord = word => CANONICAL.has(word);
+export const isGeneralWord = word => CANONICAL.has(word) || word === 'penghafalquran';
 
 export const isNoteWord = word => NOTE_WORDS.has(canonicalToken(String(word).toLowerCase().replace(/[^a-z]/g, '')));
 

@@ -1,6 +1,6 @@
 import {
   getMaster, updateMaster, resetToDefaults, subscribe as subscribeMaster, isMasterStoragePersistent,
-  exportConfigToJson, importConfigFromJson, previewConfigImport, hasConfigBackup, restoreLastConfigBackup, importMasterFromExcel, getSystemCodes, updateSystemAccounts,
+  exportConfigToJson, importConfigFromJson, previewConfigImport, hasConfigBackup, restoreLastConfigBackup, importMasterFromExcel, previewMasterImport, onAccountChanged, getUnreadableConfig, getSystemCodes, updateSystemAccounts,
   addCoa, updateCoa, deleteCoa, batchDeleteCoa,
   addProgram, updateProgram, deleteProgram, batchDeletePrograms,
   addDonor, updateDonor, deleteDonor, batchDeleteDonors,
@@ -8,11 +8,13 @@ import {
 } from "./store/master_store.js";
 import { sanitizeInputText, sanitizeSlug, sanitizePhone, sanitizeCoaCode } from "./engine/sanitizer.js";
 import { classifyBatch, CLASSIFICATION_LAYERS } from "./engine/classifier.js";
-import { learnFromCorrection, lookupLearned, clearLearned, getLearnedCount } from "./store/learned_store.js";
+import { fundOfAccount, categoryGroup, isOtherAccount } from "./engine/evidence.js";
+import { auditMaster, CRITICAL_ISSUES } from "./engine/config_audit.js";
+import { learnFromCorrection, lookupLearned, clearLearned, getLearnedCount, remapLearnedAccount, forgetLearnedAccount } from "./store/learned_store.js";
 import { testAIConnection, clearAiCache, resolveAiModel } from "./engine/ai_matcher.js";
 import { parseBankStatement, exportOdooExcel, exportOdooCsv } from "./services/excel_adapter.js";
 import {
-  getRows, getRowCount, setRows, mergeRows, previewMergeRows, updateRow, bulkUpdateRows, bulkPatchRows, deleteRows, restoreRows, isSessionStoragePersistent,
+  getRows, getRowCount, setRows, mergeRows, previewMergeRows, updateRow, bulkUpdateRows, bulkPatchRows, remapAccount, deleteRows, restoreRows, isSessionStoragePersistent,
   getFilteredSorted, getPagedRows, getStats, getFilter, setFilter, getSortState, setSort, getRowsByPeriod,
   getPage, setPage, getProgramTotals, getCategoryTotals, MAX_SESSION_ROWS
 } from "./store/session_store.js";
@@ -38,6 +40,22 @@ function fmtRp(amount) {
   const formatted = absVal.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
   return isNegative ? `-Rp\u00A0${formatted}` : `Rp\u00A0${formatted}`;
 }
+
+/** Account code in the institution's own notation; accepts a COA entry or a code. */
+function codeText(coa, coaList = getMaster().coaList) {
+  const entry = typeof coa === 'object' ? coa : coaList.find(c => c.code === Number(coa));
+  return String(entry?.displayCode || entry?.code || coa || '');
+}
+
+// Renumbering or renaming an account must not leave loaded rows and learned corrections behind.
+// When a number is handed to another fund, corrections for it are dropped and rows keep their old name,
+// so the export asks before using them.
+onAccountChanged(change => {
+  if (change.reused) { forgetLearnedAccount(change.from); return; }
+  remapLearnedAccount(change);
+  try { remapAccount(change); }
+  catch (error) { showToast(error.message, 'error'); }
+});
 
 function normPhone(raw) {
   let p = String(raw ?? '').replace(/\D/g, '');
@@ -407,12 +425,13 @@ function renderCoaTable(m) {
       sysBadge = ` <span class="badge badge-expense text-xs ms-1" title="${esc(t('syscoa.expense_title'))}">${esc(t('syscoa.expense_title').replace(/^3\.\s*/, ''))}</span>`;
     }
     const selectionKey = String(c.code);
+    const fund = fundOfAccount(c);
     const isChecked = _selectedCoa.has(selectionKey);
     return `<tr>
-      <td><input type="checkbox" class="coa-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(c.code)}" ${isChecked ? 'checked' : ''}></td>
-      <td><code>${esc(c.code)}</code></td>
+      <td><input type="checkbox" class="coa-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(codeText(c))}" ${isChecked ? 'checked' : ''}></td>
+      <td><code>${esc(codeText(c))}</code></td>
       <td>${esc(c.name)}${sysBadge}</td>
-      <td><span class="badge-cat">${esc(c.category || 'UMUM')}</span></td>
+      <td><span class="badge-cat">${esc(c.category || 'UMUM')}</span>${fund ? ` <span class="badge badge-ok text-xs" title="${esc(t('coa.fund_title'))}">${esc(t(`coa.fund_${fund}`))}</span>` : ''}</td>
       <td>
         <button class="btn-icon-sm" data-action="edit-coa" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
         <button class="btn-icon-sm text-danger" data-action="del-coa" data-idx="${i}" title="${esc(t('common.delete'))}"${isSysMapped ? ' disabled' : ''}><i class="fa-solid fa-trash"></i></button>
@@ -481,7 +500,7 @@ document.getElementById('tbody-coa').addEventListener('click', e => {
   if (btn.dataset.action === 'edit-coa') {
     const c = m.coaList[idx];
     document.getElementById('coa-edit-idx').value = idx;
-    document.getElementById('coa-code').value = c.code;
+    document.getElementById('coa-code').value = codeText(c);
     document.getElementById('coa-name').value = c.name;
     document.getElementById('coa-category').value = c.category || '';
     document.getElementById('modal-coa-title').textContent = t('coa.modal_edit');
@@ -507,21 +526,26 @@ document.getElementById('tbody-coa').addEventListener('click', e => {
 });
 
 document.getElementById('btn-save-coa').addEventListener('click', () => {
-  const code = sanitizeCoaCode(document.getElementById('coa-code').value);
+  const code = document.getElementById('coa-code').value.trim();
   const name = sanitizeInputText(document.getElementById('coa-name').value, 120);
   const category = sanitizeInputText(document.getElementById('coa-category').value, 50) || 'UMUM';
-  if (!code || !name) { showToast(t('coa.err_required'), 'error'); return; }
+  if (!sanitizeCoaCode(code) || !name) { showToast(t('coa.err_required'), 'error'); return; }
 
   const idx = document.getElementById('coa-edit-idx').value;
   try {
     if (idx === '') {
       addCoa({ code, name, category });
     } else {
+      const previous = getMaster().coaList[parseInt(idx, 10)];
       updateCoa(parseInt(idx, 10), { code, name, category });
+      const m = getMaster();
+      const users = m.programs.filter(p => p.coaCode === sanitizeCoaCode(code)).length + m.donors.filter(d => !d.defaultProgramId && d.defaultCoa === sanitizeCoaCode(code)).length;
+      if (users && isOtherAccount(previous, { name, category })) showToast(t('coa.meaning_changed', { count: users }), 'error');
     }
     closeModal('modal-coa');
     renderConfigPage();
     showToast(t('coa.toast_saved'), 'success');
+    warnAboutConfig();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -537,7 +561,7 @@ function renderProgramTable(m) {
       <td><input type="checkbox" class="program-row-checkbox" data-key="${esc(p.id)}" aria-label="Pilih program ${esc(p.name)}" ${isChecked ? 'checked' : ''}></td>
       <td><code>${esc(p.id)}</code></td>
       <td>${esc(p.name)}</td>
-      <td><code>${esc(p.coaCode)}</code></td>
+      <td><code>${esc(codeText(p.coaCode, m.coaList))}</code></td>
       <td><code>${esc(p.tailCode || '-')}</code></td>
       <td class="text-xs text-muted">${esc((p.keywords || []).slice(0, 3).join(', '))}${hiddenBadge}</td>
       <td>
@@ -605,7 +629,7 @@ function populateProgramCoaSelect(selectedCoa = '', selectedParentCoa = '') {
     currentValue: defaultCoa,
     placeholder: t('syscoa.select_ph'),
     emptyText: t('common.no_matching_coa'),
-    getItems: () => m.coaList.map(c => ({ value: c.code, label: c.name, badge: c.code }))
+    getItems: () => m.coaList.map(c => ({ value: c.code, label: c.name, badge: codeText(c) }))
   });
 
   setupGenericDropdown({
@@ -621,7 +645,7 @@ function populateProgramCoaSelect(selectedCoa = '', selectedParentCoa = '') {
     emptyText: t('common.no_matching_coa'),
     getItems: () => [
       { value: '', label: t('prog.parent_ph') },
-      ...m.coaList.map(c => ({ value: c.code, label: c.name, badge: c.code }))
+      ...m.coaList.map(c => ({ value: c.code, label: c.name, badge: codeText(c) }))
     ]
   });
 }
@@ -743,6 +767,7 @@ document.getElementById('btn-save-program').addEventListener('click', () => {
     closeModal('modal-program');
     renderConfigPage();
     showToast(t('prog.toast_saved'), 'success');
+    warnAboutConfig();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -1382,7 +1407,7 @@ function initOrUpdateSysCoaDropdown(key, currentCode, defaultName, coaList) {
     currentValue: currentCode,
     placeholder: 'Pilih Akun COA...',
     emptyText: 'Tidak ada akun COA yang cocok',
-    getItems: () => coaList.map(c => ({ value: c.code, label: c.name, badge: c.code })),
+    getItems: () => coaList.map(c => ({ value: c.code, label: c.name, badge: codeText(c) })),
     onSelect: (code, item) => {
       if (nameInput && item) nameInput.value = item.label;
     }
@@ -1437,6 +1462,7 @@ function handleSaveSystemCoa() {
     });
     renderConfigPage();
     showToast(t('sys.toast_saved'), 'success');
+    warnAboutConfig();
   } catch (err) {
     showToast(t('sys.toast_fail', { msg: err.message }), 'error');
   }
@@ -1468,6 +1494,7 @@ document.getElementById('btn-restore-auto-backup')?.addEventListener('click', ()
     restoreLastConfigBackup();
     renderConfigPage();
     showToast(t('backup.toast_restored'), 'success');
+    warnAboutConfig();
   } catch (error) {
     showToast(t('backup.toast_restore_fail', { msg: error.message }), 'error');
   }
@@ -1485,13 +1512,14 @@ document.getElementById('btn-restore-auto-backup')?.addEventListener('click', ()
       sheetName = 'COA';
       data = [
         { 'NO AKUN': systemCodes.umum, 'NAMA AKUN': systemCodes.umumName, 'KATEGORI': 'INFAK / SEDEKAH' },
-        { 'NO AKUN': 40202101, 'NAMA AKUN': 'Penerimaan Infak Program Pendidikan', 'KATEGORI': 'INFAK / SEDEKAH' }
+        { 'NO AKUN': 40202101, 'NAMA AKUN': 'Penerimaan Infak Program Pendidikan', 'KATEGORI': 'INFAK / SEDEKAH' },
+        { 'NO AKUN': 40100102, 'NAMA AKUN': 'Penerimaan Zakat Fitrah', 'KATEGORI': 'ZAKAT' }
       ];
     } else if (entity === 'program') {
       sheetName = 'Program';
       data = [
         { 'ID': 'prog-001', 'NAMA PROGRAM': 'Sedekah Subuh', 'COA': 40202101, 'KODE EKOR': '101', 'PARENT COA': '', 'KEYWORDS': 'sedekah;subuh', 'DESKRIPSI': 'Program rutin sedekah subuh' },
-        { 'ID': 'prog-002', 'NAMA PROGRAM': 'Zakat Fitrah', 'COA': 40100101, 'KODE EKOR': '999', 'PARENT COA': '', 'KEYWORDS': 'zakat;fitrah', 'DESKRIPSI': 'Zakat fitrah Ramadan' }
+        { 'ID': 'prog-002', 'NAMA PROGRAM': 'Zakat Fitrah', 'COA': 40100102, 'KODE EKOR': '999', 'PARENT COA': '', 'KEYWORDS': 'zakat;fitrah', 'DESKRIPSI': 'Zakat fitrah Ramadan' }
       ];
     } else if (entity === 'donor') {
       sheetName = 'Donatur';
@@ -1516,9 +1544,29 @@ function initiateMasterImport(type, payload, fileName, targetEntity = null) {
   if (promptEl) {
     const targetLabel = targetEntity === 'coa' ? 'Master COA' : targetEntity === 'program' ? 'Master Program' : targetEntity === 'donor' ? 'Master Donatur' : 'Master Data';
     let previewText = '';
+    // A mode the file cannot be used for is switched off, with the reason shown.
+    const attempt = preview => { try { return { value: preview() }; } catch (error) { return { error: error.message }; } };
+    const setMode = (mode, enabled) => { document.getElementById(`btn-master-import-${mode}`).disabled = !enabled; };
+    const refused = (label, message) => `${label}: <span class="text-rose">${esc(message)}</span><br>`;
+    setMode('merge', true);
+    setMode('replace', true);
+    if (type === 'excel') {
+      const line = (label, mode) => {
+        const { value, error } = attempt(() => previewMasterImport(payload, mode, targetEntity));
+        setMode(mode, !error);
+        if (error) return refused(label, error);
+        const notes = [...value.warnings, ...(value.errors.length ? [`${value.errors.length} baris dilewati: ${value.errors.slice(0, 3).join(' ')}`] : [])];
+        return `${label}: ${value.coaCount} COA, ${value.programCount} program, ${value.donorCount} donatur.${notes.map(note => `<br><span class="text-rose">${esc(note)}</span>`).join('')}<br>`;
+      };
+      previewText = `<br><br><b>Pratinjau tervalidasi:</b><br>${line('Timpa', 'replace')}${line('Gabung', 'merge')}`
+        + `<small>Backup konfigurasi aktif dibuat otomatis sebelum impor.</small>`;
+    }
     if (type === 'json') {
-      const replacePreview = previewConfigImport(payload, 'replace');
-      const mergePreview = previewConfigImport(payload, 'merge');
+      const replaceAttempt = attempt(() => previewConfigImport(payload, 'replace'));
+      const mergeAttempt = attempt(() => previewConfigImport(payload, 'merge'));
+      setMode('replace', !replaceAttempt.error);
+      setMode('merge', !mergeAttempt.error);
+      const [replacePreview, mergePreview] = [replaceAttempt.value, mergeAttempt.value];
       const formatChanges = preview => {
         const totals = Object.values(preview.changes).reduce((sum, item) => ({
           added: sum.added + item.added,
@@ -1528,8 +1576,8 @@ function initiateMasterImport(type, payload, fileName, targetEntity = null) {
         return `+${totals.added} baru, ~${totals.updated} berubah, −${totals.removed} dihapus`;
       };
       previewText = `<br><br><b>Pratinjau tervalidasi:</b><br>`
-        + `Timpa: ${replacePreview.coaCount} COA, ${replacePreview.programCount} program, ${replacePreview.donorCount} donatur <span class="text-muted">(${formatChanges(replacePreview)})</span>.<br>`
-        + `Gabung: ${mergePreview.coaCount} COA, ${mergePreview.programCount} program, ${mergePreview.donorCount} donatur <span class="text-muted">(${formatChanges(mergePreview)})</span>.<br>`
+        + (replacePreview ? `Timpa: ${replacePreview.coaCount} COA, ${replacePreview.programCount} program, ${replacePreview.donorCount} donatur <span class="text-muted">(${formatChanges(replacePreview)})</span>.<br>` : refused('Timpa', replaceAttempt.error))
+        + (mergePreview ? `Gabung: ${mergePreview.coaCount} COA, ${mergePreview.programCount} program, ${mergePreview.donorCount} donatur <span class="text-muted">(${formatChanges(mergePreview)})</span>.${mergePreview.warnings.map(note => `<br><span class="text-rose">${esc(note)}</span>`).join('')}<br>` : refused('Gabung', mergeAttempt.error))
         + `<small>Backup konfigurasi aktif dibuat otomatis sebelum commit. Kredensial AI di dalam JSON ikut diimpor dan dipulihkan.</small>`;
     }
     promptEl.innerHTML = `Berkas <b>${esc(fileName)}</b> siap diimpor ke <b>${targetLabel}</b>.${previewText}<br><br>Pilih metode impor:`;
@@ -1553,17 +1601,56 @@ function executePendingMasterImport(mode) {
 
   try {
     if (type === 'json') {
-      importConfigFromJson(payload, mode);
+      const { warnings } = importConfigFromJson(payload, mode);
       renderConfigPage();
-      showToast(`Config JSON berhasil ${mode === 'replace' ? 'ditimpa' : 'digabungkan'}`, 'success');
+      reportImport(`Config JSON berhasil ${mode === 'replace' ? 'ditimpa' : 'digabungkan'}.`, warnings);
     } else if (type === 'excel') {
       const res = importMasterFromExcel(payload, mode, targetEntity);
       renderConfigPage();
-      showToast(res.message || 'Master data berhasil diimpor', 'success');
+      reportImport(res.message, res.warnings, res.errors.length > 0);
     }
   } catch (err) {
     showToast('Gagal impor: ' + err.message, 'error');
   }
+}
+
+// ─── CONFIGURATION CHECK ─────────────────────────────────────────────────────
+/** Problems first, then the harmless remarks, one line each. */
+function openConfigCheck(notes, issues) {
+  const row = (title, detail, critical) => `<li class="mb-3"><b class="${critical ? 'text-rose' : ''}">${esc(title)}</b><br><span class="text-muted text-xs">${esc(detail)}</span></li>`;
+  const sorted = [...issues].sort((a, b) => CRITICAL_ISSUES.has(b.type) - CRITICAL_ISSUES.has(a.type));
+  const critical = issues.filter(issue => CRITICAL_ISSUES.has(issue.type)).length;
+  document.getElementById('config-check-body').innerHTML = notes.map(note => `<p>${esc(note)}</p>`).join('')
+    + `<p class="fw-semibold">${esc(issues.length ? t('audit.summary', { critical, other: issues.length - critical }) : t('audit.clean'))}</p>`
+    + `<ul style="max-height:50vh;overflow:auto;padding-left:1.2rem">${sorted.map(issue => row(`${t(`audit.${issue.type}`)}: ${issue.item}${issue.value && issue.value !== issue.item ? ` (${issue.value})` : ''}`, issue.detail, CRITICAL_ISSUES.has(issue.type))).join('')}</ul>`;
+  openModal('modal-config-check');
+}
+
+const criticalIssues = () => auditMaster(getMaster(), { keywords: false }).filter(issue => CRITICAL_ISSUES.has(issue.type));
+
+function warnAboutConfig() {
+  const issues = criticalIssues();
+  if (issues.length) showToast(t('audit.toast', { count: issues.length }), 'error');
+}
+
+/** A plain success is a toast; anything the user has to act on stays on screen. */
+function reportImport(message, warnings = [], keepOpen = false) {
+  const issues = criticalIssues();
+  if (!warnings.length && !issues.length && !keepOpen) showToast(message, 'success');
+  else openConfigCheck([message, ...warnings], issues);
+}
+
+document.getElementById('btn-check-config')?.addEventListener('click', () => openConfigCheck([], auditMaster(getMaster())));
+
+const unreadableButton = document.getElementById('btn-download-unreadable');
+if (unreadableButton && getUnreadableConfig()) {
+  document.getElementById('unreadable-config').classList.remove('hidden');
+  unreadableButton.addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([getUnreadableConfig()], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'ziswaf-config-unreadable.json'; a.click();
+    URL.revokeObjectURL(url);
+  });
+  showToast(t('backup.unreadable_lbl'), 'error');
 }
 
 function handleMasterFileSelect(file, targetEntity = null) {
@@ -1676,7 +1763,7 @@ function learnFromRowCorrection(rowId, newCoa, master) {
   const sys = getSystemCodes(master);
   if (newCoa === sys.unauth || newCoa === sys.expense) return;
   const row = getRows().find(r => r.id === rowId);
-  if (row) learnFromCorrection(row.cleanedLabel || row.rawLabel, null, newCoa);
+  if (row) learnFromCorrection(row.cleanedLabel || row.rawLabel, null, newCoa, master.coaList.find(c => c.code === newCoa));
 }
 
 function openTutorial(key) {
@@ -2185,21 +2272,12 @@ function renderTop5Chart(filtered, master) {
 }
 
 function renderCatChart(filtered) {
-  const categoryByCode = new Map(getMaster().coaList.map(coa => [Number(coa.code), String(coa.category || 'Lainnya')]));
-  const labelFor = category => {
-    const upper = category.toUpperCase();
-    if (upper === 'ZAKAT') return 'Zakat';
-    if (upper === 'WAKAF') return 'Wakaf';
-    if (upper === 'DSKL') return 'DSKL';
-    if (upper.includes('INFAK') || upper.includes('SEDEKAH')) return 'Infak / Sedekah';
-    return category || 'Lainnya';
-  };
+  const groupByCode = new Map(getMaster().coaList.map(coa => [Number(coa.code), categoryGroup(coa)]));
   const totals = {};
   filtered.forEach(r => {
     if (r.isExpense || r.rawAmount <= 0) return;
-    const category = categoryByCode.get(Number(r.assignedCoa));
-    if (!category || category.toUpperCase() === 'BEBAN') return;
-    const label = labelFor(category);
+    const label = groupByCode.get(Number(r.assignedCoa));
+    if (!label) return;
     totals[label] = (totals[label] || 0) + r.rawAmount;
   });
   const items = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
@@ -2287,7 +2365,7 @@ function renderTable() {
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${esc(total === 0 && getRowCount() === 0 ? t('table.empty') : t('table.empty_filtered'))}</td></tr>`;
   } else {
-    const coaOptions = master.coaList.map(c => `<option value="${c.code}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+    const coaOptions = master.coaList.map(c => `<option value="${c.code}">${esc(codeText(c))} - ${esc(c.name)}</option>`).join('');
     tbody.innerHTML = rows.map((row, i) => {
       const rowNum = start + i;
       const donor = master.donors.find(d => d.id === row.matchedDonorId);
@@ -2300,7 +2378,7 @@ function renderTable() {
         : `<span class="badge badge-${(row.matchedLayer || '').toLowerCase().replace(/_/g, '-')}">${esc(getLayerLabel(row.matchedLayer))}</span>`;
       
       const sys = getSystemCodes(master);
-      const statusBadge = row.assignedCoa === sys.unauth
+      const statusBadge = row.matchedLayer === 'UNAUTHORIZED_FALLBACK' || row.assignedCoa === sys.unauth
         ? '<span class="badge badge-unauthorized">Unauthorized</span>'
         : row.matchedLayer === 'MANUAL_OVERRIDE'
           ? '<span class="badge badge-manual">Manual</span>'
@@ -2309,7 +2387,7 @@ function renderTable() {
             : '<span class="badge badge-ok">OK</span>';
 
       const isCompact = _tableMode === 'compact';
-      const coaTooltip = `No. Akun: ${row.assignedCoa || '-'}\nNama Akun: ${row.assignedCoaName || '-'}\nProgram: ${prog?.name || '-'}`;
+      const coaTooltip = `No. Akun: ${codeText(row.assignedCoa, master.coaList) || '-'}\nNama Akun: ${row.assignedCoaName || '-'}\nProgram: ${prog?.name || '-'}`;
       const aiEvidence = ['ai', 'ai_rejected'].includes(row.evidence?.type) ? row.evidence.value : null;
       const aiDetails = aiEvidence
         ? `\nProvider AI: ${aiEvidence.provider || '-'}\nModel AI: ${aiEvidence.model || '-'}\nStatus AI: ${aiEvidence.status || '-'}`
@@ -2341,7 +2419,7 @@ function renderTable() {
           </td>
           <td data-tooltip="${esc(coaTooltip)}">
             <button type="button" class="coa-table-btn" data-id="${esc(row.id)}" data-coa="${row.assignedCoa}" title="Klik untuk ubah alokasi COA">
-              <span class="coa-dropdown-badge">${row.assignedCoa}</span>
+              <span class="coa-dropdown-badge">${esc(codeText(row.assignedCoa, master.coaList))}</span>
               <span class="coa-table-name">${esc(row.assignedCoaName || master.coaList.find(c => c.code === row.assignedCoa)?.name || '')}</span>
               <i class="fa-solid fa-chevron-down coa-chevron"></i>
             </button>
@@ -2365,7 +2443,7 @@ function renderTable() {
           </td>
           <td>
             <button type="button" class="coa-table-btn" data-id="${esc(row.id)}" data-coa="${row.assignedCoa}" title="Klik untuk ubah alokasi COA">
-              <span class="coa-dropdown-badge">${row.assignedCoa}</span>
+              <span class="coa-dropdown-badge">${esc(codeText(row.assignedCoa, master.coaList))}</span>
               <span class="coa-table-name">${esc(row.assignedCoaName || master.coaList.find(c => c.code === row.assignedCoa)?.name || '')}</span>
               <i class="fa-solid fa-chevron-down coa-chevron"></i>
             </button>
@@ -2504,7 +2582,7 @@ function initGlobalCoaPicker() {
     const q = query.trim().toLowerCase();
     const filtered = m.coaList.filter(c => {
       if (!q) return true;
-      return String(c.code).includes(q) || (c.name || '').toLowerCase().includes(q);
+      return String(c.code).includes(q) || codeText(c).includes(q) || (c.name || '').toLowerCase().includes(q);
     });
 
     if (filtered.length === 0) {
@@ -2517,7 +2595,7 @@ function initGlobalCoaPicker() {
       const isSelected = String(c.code) === String(currentCoa);
       return `<div class="coa-dropdown-item ${isSelected ? 'selected' : ''}" data-code="${c.code}">
         <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0%; min-width: 0;">${esc(c.name)}</span>
-        <span class="coa-dropdown-badge">${c.code}</span>
+        <span class="coa-dropdown-badge">${esc(codeText(c))}</span>
       </div>`;
     }).join('');
   }
@@ -2925,6 +3003,17 @@ function renderPagination(page, totalPages, total, start, end) {
 
 // ─── EXPORT ───────────────────────────────────────────────────────────────────
 
+/** After the COA is replaced, rows may still name accounts that are gone. */
+function confirmMissingAccounts(rows, coaList) {
+  const accounts = new Map(coaList.map(c => [c.code, c]));
+  const count = rows.filter(r => {
+    const account = accounts.get(Number(r.assignedCoa));
+    // Renames reach the rows, so another name means the number was handed to another account by an import.
+    return !account || (r.assignedCoaName && r.assignedCoaName.toLowerCase() !== account.name.toLowerCase());
+  }).length;
+  return !count || confirm(t('export.missing_accounts', { count }));
+}
+
 document.getElementById('btn-export-xlsx').addEventListener('click', () => {
   const activeFiltered = getFilteredSorted();
   const activeFilteredIdSet = new Set(activeFiltered.map(r => r.id));
@@ -2933,7 +3022,9 @@ document.getElementById('btn-export-xlsx').addEventListener('click', () => {
     : activeFiltered;
   if (!rows.length) { showToast(t('export.no_data'), 'error'); return; }
   try {
-    const bytes = exportOdooExcel(rows);
+    const { coaList } = getMaster();
+    if (!confirmMissingAccounts(rows, coaList)) return;
+    const bytes = exportOdooExcel(rows, coaList);
     const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `jurnal-ziswaf-${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
@@ -2950,7 +3041,9 @@ document.getElementById('btn-export-csv2').addEventListener('click', () => {
     : activeFiltered;
   if (!rows.length) { showToast(t('export.no_data'), 'error'); return; }
   try {
-    const csv = exportOdooCsv(rows);
+    const { coaList } = getMaster();
+    if (!confirmMissingAccounts(rows, coaList)) return;
+    const csv = exportOdooCsv(rows, coaList);
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `jurnal-ziswaf-${new Date().toISOString().slice(0,10)}.csv`; a.click();

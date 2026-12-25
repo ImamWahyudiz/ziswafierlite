@@ -446,7 +446,8 @@ await ok("legacy config migration preserves custom data while repairing old conf
   const migrated = store.migrateMasterData(legacy);
   assert.strictEqual(migrated.schemaVersion, 2);
   assert.strictEqual(migrated.programs[1].tailCode, "");
-  assert.strictEqual(migrated.programs[1].coaCode, migrated.settings.defaultBaselineCoa);
+  // A program without an account waits in quarantine; it never becomes general infaq on its own.
+  assert.strictEqual(migrated.programs[1].coaCode, migrated.settings.defaultUnauthorizedCoa);
   assert.deepStrictEqual(migrated.programs[1].metadata, { legacy: true });
   assert.strictEqual(migrated.donors[0].defaultProgramId, "");
   assert.strictEqual(store.validateMasterData(migrated), true);
@@ -514,6 +515,433 @@ await ok("failed localStorage writes do not mutate active master state", () => {
   `;
   const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '--eval', script], { cwd: process.cwd(), encoding: 'utf8' }).trim());
   assert.deepStrictEqual(result, { donors: true, alias: true, system: true });
+});
+store.resetToDefaults();
+
+console.log("== UNIT: CUSTOM MASTERS ==");
+const { fundOfAccount, categoryGroup } = await import("../js/engine/evidence.js");
+const { auditMaster: auditCustom } = await import("../js/engine/config_audit.js");
+const corrections = await import("../js/store/learned_store.js");
+const sessionRows = await import("../js/store/session_store.js");
+
+function customMaster({ zakat = 'ZAKAT', wakaf = 'WAKAF', baseline = 4200 } = {}) {
+  return {
+    coaList: [
+      { code: 3100, name: 'Perlu Ditinjau', category: 'UMUM' },
+      { code: 4101, name: 'Akun Satu', category: zakat },
+      { code: 4200, name: 'Akun Dua', category: 'Infaq/Shadaqah' },
+      { code: 4202, name: 'Akun Tiga', category: 'Infaq/Shadaqah' },
+      { code: 4301, name: 'Akun Empat', category: wakaf },
+      { code: 6100, name: 'Biaya Bank', category: 'Beban Operasional' }
+    ],
+    programs: [
+      { id: 'maal', name: 'Zakat Maal', coaCode: 4101, tailCode: '111', keywords: ['zakat maal', 'gaji'] },
+      { id: 'dapur', name: 'Dapur Santri', coaCode: 4202, tailCode: '222', keywords: ['dapur santri'] },
+      { id: 'sumur', name: 'Wakaf Sumur', coaCode: 4301, tailCode: '333', keywords: ['sumur'] }
+    ],
+    donors: [{ id: 'd1', name: 'Donatur Uji', phone: '0800000001', defaultProgramId: 'maal', defaultCoa: 4101 }],
+    companyAliases: ['Lembaga Contoh Uji'],
+    settings: { ...DEFAULT_MASTER_DATA.settings, aiMode: 'OFF', defaultUnauthorizedCoa: 3100, defaultBaselineCoa: baseline, expenseCoa: 6100,
+      defaultUnauthorizedName: '', defaultBaselineName: '', expenseName: '' }
+  };
+}
+const loadCustom = options => store.importConfigFromJson(JSON.stringify(customMaster(options)), 'replace');
+const coaOf = (rawLabel, rawAmount = 50000, master = store.getMaster()) => Number(classifyDeterministic({ id: 'x', rawLabel, rawAmount }, master).assignedCoa);
+const workbook = sheets => {
+  const wb = XLSX.utils.book_new();
+  for (const [name, rows] of Object.entries(sheets)) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name);
+  return wb;
+};
+const programById = id => store.getMaster().programs.find(p => p.id === id);
+const accountByCode = code => store.getMaster().coaList.find(c => c.code === code);
+
+await ok("fund is recognised however the category is worded", () => {
+  const fund = (category, name = 'Akun') => fundOfAccount({ category, name });
+  for (const text of ['Dana Zakat', 'ZAKAT MAAL', 'Penerimaan Zakat', 'zakat ', 'Zakat Fund', 'Zakah']) assert.strictEqual(fund(text), 'ZAKAT', text);
+  for (const text of ['Waqf', 'Waqaf', 'Wakaf Uang', 'Wakaf Produktif']) assert.strictEqual(fund(text), 'WAKAF', text);
+  for (const text of ['Infak/Sedekah', 'Non Halal', 'Dana Non Zakat', 'DSKL', 'UMUM', '']) assert.strictEqual(fund(text), '', text);
+  assert.strictEqual(fund('ZIS', 'Zakat Profesi'), 'ZAKAT');
+  assert.strictEqual(fund('Kelompok A', 'Penerimaan Wakaf Tunai'), 'WAKAF');
+  assert.strictEqual(fund('UMUM', 'Penerimaan Zakat dan Infak'), '');
+  assert.strictEqual(fund('Infak', 'Infak Rumah Wakaf'), '');
+  assert.strictEqual(fund('ZAKAT', 'Penyaluran Zakat Fakir'), '');
+  assert.strictEqual(fund('Beban', 'Zakat'), '');
+});
+await ok("differently worded categories keep funds apart exactly like ZAKAT and WAKAF", () => {
+  const labels = ['infaq dari gaji', 'sedekah sumur', 'zakat maal', 'wakaf sumur', 'TRF DARI - DONATUR UJI - infaq', 'dapur santri'];
+  const plain = customMaster();
+  const worded = customMaster({ zakat: 'Dana Zakat', wakaf: 'Waqf' });
+  for (const label of labels) assert.strictEqual(coaOf(label, 50000, worded), coaOf(label, 50000, plain), label);
+  assert.strictEqual(coaOf('infaq dari gaji', 50000, worded), 3100);
+  assert.strictEqual(coaOf('zakat maal', 50000, worded), 4101);
+});
+await ok("charts group custom categories and leave expenses out", () => {
+  assert.strictEqual(categoryGroup({ category: 'ZAKAT MAAL' }), 'Zakat');
+  assert.strictEqual(categoryGroup({ category: 'Infaq/Shadaqah' }), 'Infak / Sedekah');
+  assert.strictEqual(categoryGroup({ category: 'Beban Operasional' }), null);
+  assert.strictEqual(categoryGroup({ category: 'Non Halal' }), 'Non Halal');
+});
+await ok("merge import keeps values the file does not mention", () => {
+  loadCustom();
+  store.updateProgram(0, { ...store.getMaster().programs[0], priority: 8, hiddenKeywords: ['penghasilan'], parentCoaCode: 4101 });
+  store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4101, 'NAMA AKUN': 'Nama Baru' }] }), 'merge', 'coa');
+  assert.deepStrictEqual([accountByCode(4101).name, accountByCode(4101).category], ['Nama Baru', 'ZAKAT']);
+  store.importMasterFromExcel(workbook({ Program: [{ ID: 'maal', 'NAMA PROGRAM': 'Zakat Harta' }] }), 'merge', 'program');
+  const p = programById('maal');
+  assert.deepStrictEqual([p.name, p.coaCode, p.tailCode, p.priority, p.parentCoaCode, p.keywords.length, p.hiddenKeywords.length], ['Zakat Harta', 4101, '111', 8, 4101, 2, 1]);
+  store.importMasterFromExcel(workbook({ Donatur: [{ NAMA: 'Donatur Uji', 'NO HP': '0800000009' }] }), 'merge', 'donor');
+  assert.strictEqual(store.getMaster().donors[0].defaultProgramId, 'maal');
+  store.importConfigFromJson(JSON.stringify({ coaList: [{ code: 4101, name: 'Lagi' }], programs: [{ id: 'maal', name: 'Lagi' }], donors: [{ name: 'donatur uji' }] }), 'merge');
+  assert.strictEqual(accountByCode(4101).category, 'ZAKAT');
+  assert.strictEqual(programById('maal').tailCode, '111');
+  assert.strictEqual(store.getMaster().donors[0].defaultProgramId, 'maal');
+});
+await ok("choosing an existing account as system account does not move programs", () => {
+  loadCustom();
+  const choose = umumCode => store.updateSystemAccounts({ unauthCode: 3100, unauthName: 'Perlu Ditinjau', umumCode, umumName: accountByCode(umumCode).name, expenseCode: 6100, expenseName: 'Biaya Bank' });
+  choose(4101); choose(4200);
+  assert.strictEqual(programById('maal').coaCode, 4101);
+  assert.strictEqual(store.getMaster().donors[0].defaultCoa, 4101);
+});
+await ok("Excel replace never sends leftover programs to the general infaq account", () => {
+  loadCustom();
+  const result = store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4101, 'NAMA AKUN': 'Zakat', KATEGORI: 'ZAKAT' }] }), 'replace', 'coa');
+  assert.strictEqual(programById('maal').coaCode, 4101);
+  assert.strictEqual(programById('sumur').coaCode, 3100);
+  assert.ok(result.warnings.some(text => text.includes('Wakaf Sumur')));
+  const held = classifyDeterministic({ id: 'x', rawLabel: 'apa saja', rawAmount: 50333 }, store.getMaster());
+  assert.deepStrictEqual([held.assignedCoa, held.matchedLayer, held.evidence.type], [3100, 'UNAUTHORIZED_FALLBACK', 'no_account_assigned']);
+  store.restoreLastConfigBackup();
+  assert.strictEqual(programById('sumur').coaCode, 4301);
+});
+await ok("replacing programs parks donors whose program is gone", () => {
+  loadCustom();
+  const result = store.importMasterFromExcel(workbook({ Program: [{ ID: 'baru', 'NAMA PROGRAM': 'Baru', COA: 4202, KEYWORDS: 'dapur' }] }), 'replace', 'program');
+  assert.ok(result.warnings.some(text => text.includes('Donatur Uji')));
+  assert.strictEqual(coaOf('TRF DARI - DONATUR UJI'), 3100);
+  assert.strictEqual(coaOf('TRF DARI - DONATUR UJI - dapur'), 4202);
+});
+await ok("wrong references inside an imported file are rejected in both modes", () => {
+  for (const mode of ['merge', 'replace']) {
+    loadCustom();
+    const before = store.exportConfigToJson();
+    assert.throws(() => store.importMasterFromExcel(workbook({ Program: [{ ID: 'p', 'NAMA PROGRAM': 'P', COA: 9999 }] }), mode, 'program'), /9999/);
+    assert.throws(() => store.importMasterFromExcel(workbook({ Donatur: [{ NAMA: 'Orang', 'PROGRAM DEFAULT': 'tidak-ada' }] }), mode, 'donor'), /tidak-ada|tidak ada/);
+    assert.strictEqual(store.exportConfigToJson(), before);
+  }
+  store.importMasterFromExcel(workbook({ Donatur: [{ NAMA: 'Orang Baru', 'PROGRAM DEFAULT': 'Zakat Maal' }] }), 'merge', 'donor');
+  assert.strictEqual(store.getMaster().donors.at(-1).defaultProgramId, 'maal');
+});
+await ok("account codes with letters or clashing punctuation are rejected, dotted codes keep their form", () => {
+  assert.strictEqual(sanitizeCoaCode('ZKT-01'), null);
+  assert.strictEqual(sanitizeCoaCode('4.1.01.001'), 4101001);
+  assert.strictEqual(sanitizeCoaCode('4101 - Zakat 2'), 4101);
+  loadCustom();
+  const before = store.exportConfigToJson();
+  const importCoa = rows => store.importMasterFromExcel(workbook({ COA: rows }), 'merge', 'coa');
+  assert.throws(() => importCoa([{ 'NO AKUN': 'ZKT-01', 'NAMA AKUN': 'A' }, { 'NO AKUN': 'INF-01', 'NAMA AKUN': 'B' }]), /ZKT-01/);
+  assert.throws(() => importCoa([{ 'NO AKUN': '4.1.11', 'NAMA AKUN': 'A' }, { 'NO AKUN': '4.11.1', 'NAMA AKUN': 'B' }]), /4\.1\.11.*4\.11\.1/s);
+  assert.throws(() => importCoa([{ 'NO AKUN': '4.1.01', 'NAMA AKUN': 'Bentrok' }]), /4101/);
+  assert.strictEqual(store.exportConfigToJson(), before);
+  importCoa([{ 'NO AKUN': '4.1.01.001', 'NAMA AKUN': 'Zakat Bertitik', KATEGORI: 'Zakat' }]);
+  assert.strictEqual(accountByCode(4101001).displayCode, '4.1.01.001');
+  const wb = XLSX.read(adapter.exportOdooExcel([{ assignedCoa: 4101001, rawAmount: 1, rawLabel: 'a' }, { assignedCoa: 4101, rawAmount: 1, rawLabel: 'b' }], store.getMaster().coaList), { type: 'array' });
+  const cells = XLSX.utils.sheet_to_json(wb.Sheets.Journal, { header: 1 });
+  assert.deepStrictEqual([cells[1][1], cells[2][1]], ['4.1.01.001', 4101]);
+  assert.ok(adapter.exportOdooCsv([{ assignedCoa: 4101001, rawAmount: 1, rawLabel: 'a' }], store.getMaster().coaList).includes(';4.1.01.001;'));
+  store.addCoa({ code: '05.01', name: 'Nol Depan' });
+  assert.strictEqual(accountByCode(501).displayCode, '05.01');
+  store.updateCoa(store.getMaster().coaList.findIndex(c => c.code === 501), { code: '501', name: 'Polos' });
+  assert.ok(!accountByCode(501).displayCode);
+});
+await ok("a restricted baseline account never collects unrestricted gifts", () => {
+  const zakatBaseline = customMaster({ baseline: 4101 });
+  for (const label of ['sedekah', 'infaq jumat', 'Lembaga Contoh Uji']) assert.strictEqual(coaOf(label, 50000, zakatBaseline), 3100, label);
+  const wakafOnly = customMaster({ baseline: 4301 });
+  wakafOnly.programs = [{ id: 'wu', name: 'Wakaf Umum', coaCode: 4301, keywords: ['wakaf'] }];
+  assert.strictEqual(coaOf('wakaf uang', 50000, wakafOnly), 4301);
+  assert.strictEqual(coaOf('sedekah', 50000, wakafOnly), 3100);
+  assert.ok(auditCustom(zakatBaseline).some(issue => issue.type === 'restricted_baseline'));
+});
+await ok("tail codes that would match ordinary amounts are refused", () => {
+  loadCustom();
+  const add = tailCode => store.addProgram({ id: `t${tailCode}`, name: 'T', coaCode: 4202, tailCode });
+  for (const tail of ['000', '7', '12', 'ab', '12a']) assert.throws(() => add(tail), /ekor/i, tail);
+  add('007');
+  const importTail = tail => store.importMasterFromExcel(workbook({ Program: [{ ID: 'baru', 'NAMA PROGRAM': 'Baru', COA: 4202, 'KODE EKOR': tail }] }), 'merge', 'program');
+  assert.throws(() => importTail(7), /teks/);
+  assert.ok(!programById('baru'));
+  importTail('0412');
+  assert.strictEqual(programById('baru').tailCode, '0412');
+});
+await ok("a row counter is never read as the account code", () => {
+  for (const header of ['NOMOR AKUN', 'Account Code', 'COA Code', 'Kode Akun SIAK', 'No. Akun']) {
+    loadCustom();
+    store.importMasterFromExcel(workbook({ COA: [{ NO: 1, [header]: 4401, 'NAMA AKUN': 'Satu' }, { NO: 2, [header]: 4402, 'NAMA AKUN': 'Dua' }] }), 'merge', 'coa');
+    assert.ok(accountByCode(4401) && !accountByCode(1), header);
+  }
+  assert.throws(() => store.importMasterFromExcel(workbook({ COA: [{ NO: 1, 'NAMA AKUN': 'Satu' }, { NO: 2, 'NAMA AKUN': 'Dua' }] }), 'merge', 'coa'), /nomor urut/);
+});
+await ok("renumbering an account carries session rows and learned corrections along", () => {
+  loadCustom();
+  corrections.clearLearned();
+  corrections.learnFromCorrection('titipan rutin bulanan', 'maal', 4101);
+  sessionRows.setRows([{ id: 'r1', rawDate: '2026-01-01', rawLabel: 'titipan rutin bulanan', rawAmount: 100, assignedCoa: 4101, assignedCoaName: 'Akun Satu', alternatives: [{ layer: 'KEYWORD', coa: 4101 }] }]);
+  const stop = store.onAccountChanged(change => { sessionRows.remapAccount(change); corrections.remapLearnedAccount(change); });
+  store.updateCoa(store.getMaster().coaList.findIndex(c => c.code === 4101), { code: 7101, name: 'Zakat Baru', category: 'ZAKAT' });
+  const [row] = sessionRows.getRows();
+  assert.deepStrictEqual([row.assignedCoa, row.assignedCoaName, row.alternatives[0].coa], [7101, 'Zakat Baru', 7101]);
+  assert.strictEqual(corrections.lookupLearned('titipan rutin bulanan').coa, 7101);
+  store.updateSystemAccounts({ unauthCode: 3199, unauthName: 'Tinjau', umumCode: 4200, umumName: 'Akun Dua', expenseCode: 6100, expenseName: 'Biaya Bank' });
+  stop();
+  sessionRows.setRows([]);
+  corrections.clearLearned();
+});
+await ok("renaming a system account in the COA table is not undone by the system form", () => {
+  loadCustom();
+  store.updateCoa(store.getMaster().coaList.findIndex(c => c.code === 4200), { code: 4200, name: 'Nama Baru', category: 'Infaq' });
+  assert.strictEqual(store.getSystemCodes().umumName, 'Nama Baru');
+});
+await ok("system accounts must differ, and partial JSON cannot replace everything", () => {
+  loadCustom();
+  const same = customMaster();
+  same.settings.defaultUnauthorizedCoa = 4200;
+  assert.throws(() => store.importConfigFromJson(JSON.stringify(same), 'replace'), /tidak boleh sama/);
+  assert.throws(() => store.importConfigFromJson(JSON.stringify({ companyAliases: ['X'] }), 'replace'), /coaList/);
+  assert.strictEqual(store.getMaster().coaList.length, 6);
+});
+await ok("donors sharing a phone number stay separate people", () => {
+  loadCustom();
+  const res = store.importMasterFromExcel(workbook({ Donatur: [{ NAMA: 'Suci', 'NO HP': '0800000001' }, { NAMA: 'Budi', 'NO HP': '0800000001' }] }), 'merge', 'donor');
+  assert.strictEqual(res.donorCount, 2);
+  assert.deepStrictEqual(store.getMaster().donors.map(d => d.name), ['Donatur Uji', 'Suci', 'Budi']);
+});
+await ok("rejected import rows are part of the message", () => {
+  loadCustom();
+  const res = store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4999, 'NAMA AKUN': 'Baik' }, { 'NO AKUN': 4998, 'NAMA AKUN': '' }] }), 'merge', 'coa');
+  assert.ok(/1 baris dilewati/.test(res.message) && res.message.includes('4998'));
+});
+await ok("text priority falls back to the default instead of the lowest", () => {
+  loadCustom();
+  store.updateProgram(0, { ...store.getMaster().programs[0], priority: 'tinggi' });
+  assert.ok(!('priority' in programById('maal')));
+});
+await ok("a custom keyword inside a personal name is not a purpose", () => {
+  const m = customMaster();
+  m.programs.push({ id: 'fajar', name: 'Program Fajar', coaCode: 4202, tailCode: '', keywords: ['fajar'] });
+  assert.strictEqual(coaOf('TRF DARI - FAJAR NUGROHO', 50000, m), 3100);
+  assert.strictEqual(coaOf('TRF DARI - SITI CONTOH - fajar', 50000, m), 4202);
+  assert.strictEqual(coaOf('program fajar', 50000, m), 4202);
+});
+await ok("audit reports accounts whose fund cannot be read", () => {
+  const m = customMaster({ zakat: 'Kelompok A' });
+  const types = auditCustom(m).map(issue => issue.type);
+  assert.ok(types.includes('fund_not_recognised'));
+  assert.ok(!auditCustom(customMaster()).some(issue => issue.type === 'fund_not_recognised'));
+});
+await ok("an unreadable stored config is kept aside before defaults are loaded", () => {
+  const script = `
+    const memory = new Map([['ziswaf_demo_master_v1', '{rusak']]);
+    globalThis.localStorage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
+    await import('./js/store/master_store.js?broken=' + Date.now());
+    console.log(JSON.stringify([...memory.values()].includes('{rusak')));
+  `;
+  assert.strictEqual(execFileSync(process.execPath, ['--input-type=module', '--eval', script], { cwd: process.cwd(), encoding: 'utf8' }).trim(), 'true');
+});
+await ok("old configs with equal system accounts load, are flagged, and stay restorable", () => {
+  const old = customMaster();
+  old.settings.defaultUnauthorizedCoa = 4200;
+  const script = `
+    const memory = new Map([['ziswaf_demo_master_v1', ${JSON.stringify(JSON.stringify(old))}], ['ziswaf_last_config_backup_v1', ${JSON.stringify(JSON.stringify(old))}]]);
+    globalThis.localStorage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: k => memory.delete(k) };
+    const s = await import('./js/store/master_store.js?equal=' + Date.now());
+    const { auditMaster } = await import('./js/engine/config_audit.js');
+    const loaded = s.getMaster().coaList.length;
+    s.restoreLastConfigBackup();
+    console.log(JSON.stringify([loaded, s.getMaster().coaList.length, auditMaster(s.getMaster()).some(i => i.type === 'equal_system_accounts'), s.getUnreadableConfig()]));
+  `;
+  assert.deepStrictEqual(JSON.parse(execFileSync(process.execPath, ['--input-type=module', '--eval', script], { cwd: process.cwd(), encoding: 'utf8' })), [6, 6, true, null]);
+});
+await ok("replacing the COA with reused numbers never moves old programs or corrections to another fund", () => {
+  loadCustom();
+  corrections.clearLearned();
+  corrections.learnFromCorrection('titipan rutin bulanan', 'dapur', 4202);
+  const reused = [];
+  const stop = store.onAccountChanged(change => { if (change.reused) { reused.push(change.from); corrections.forgetLearnedAccount(change.from); } });
+  const wb = workbook({ COA: [{ 'NO AKUN': 4101, 'NAMA AKUN': 'Infak Masjid' }, { 'NO AKUN': 4202, 'NAMA AKUN': 'Zakat Perniagaan' }] });
+  const { warnings } = store.importMasterFromExcel(wb, 'replace', 'coa');
+  stop();
+  const m = store.getMaster();
+  assert.deepStrictEqual([fundOfAccount(accountByCode(4101)), fundOfAccount(accountByCode(4202))], ['', 'ZAKAT']);
+  assert.deepStrictEqual(m.programs.map(p => p.coaCode), [3100, 3100, 3100]);
+  assert.ok(warnings.some(text => text.includes('Dapur Santri')));
+  assert.strictEqual(coaOf('TRF DARI - DONATUR UJI'), 3100);
+  assert.deepStrictEqual(reused.sort(), [4101, 4202]);
+  assert.strictEqual(corrections.lookupLearned('titipan rutin bulanan'), null);
+  corrections.clearLearned();
+});
+await ok("merging a different account onto a used number parks its programs too", () => {
+  loadCustom();
+  const { warnings } = store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4202, 'NAMA AKUN': 'Zakat Perniagaan', KATEGORI: 'Zakat' }] }), 'merge', 'coa');
+  assert.strictEqual(programById('dapur').coaCode, 3100);
+  assert.strictEqual(programById('maal').coaCode, 4101);
+  assert.ok(warnings.some(text => text.includes('Dapur Santri')));
+  store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4101, 'NAMA AKUN': 'Infak Masjid' }] }), 'merge', 'coa');
+  assert.deepStrictEqual([fundOfAccount(accountByCode(4101)), programById('maal').coaCode], ['', 3100]);
+});
+await ok("AI cannot classify into a program that has no account yet", async () => {
+  const m = customMaster();
+  m.programs[1].coaCode = 3100;
+  m.settings = { ...m.settings, aiMode: 'OPENAI', aiApiKey: 'uji', aiModelName: 'uji' };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ output_text: '{"decisions":[{"item_id":"x","program_id":"dapur","confidence":0.95,"reason":"uji"}]}' }) });
+  try {
+    const row = await classifySingle({ id: 'x', rawLabel: 'pembayaran bulanan toko kelontong', rawAmount: 50000 }, m);
+    assert.deepStrictEqual([row.matchedLayer, row.evidence.type], ['UNAUTHORIZED_FALLBACK', 'no_account_assigned']);
+  } finally { globalThis.fetch = realFetch; aiMatcher.clearAiCache(); aiMatcher.resetCircuitBreaker(); }
+});
+await ok("an exact KODE column wins over other account columns", () => {
+  for (const extra of [{ 'NAMA AKUN': 'X', 'LEVEL AKUN': 3 }, { AKUN: 'X', KATEGORI: 'Infak' }, { 'NAMA AKUN': 'X', 'KELOMPOK AKUN': 'Y' }, { NAMA: 'X', 'SALDO AKUN': 9 }]) {
+    loadCustom();
+    store.importMasterFromExcel(workbook({ COA: [{ KODE: 4501, ...extra }] }), 'merge', 'coa');
+    assert.strictEqual(accountByCode(4501)?.name, 'X', JSON.stringify(extra));
+  }
+});
+await ok("a parent column is not mistaken for the program account", () => {
+  loadCustom();
+  store.importMasterFromExcel(workbook({ Program: [{ ID: 'dapur', 'NAMA PROGRAM': 'Dapur', 'PARENT COA': 4200 }] }), 'merge', 'program');
+  assert.deepStrictEqual([programById('dapur').coaCode, programById('dapur').parentCoaCode], [4202, 4200]);
+});
+await ok("single-word and two-keyword names are still names", () => {
+  const m = customMaster();
+  m.programs.push({ id: 'cahaya', name: 'Program Cahaya', coaCode: 4202, tailCode: '', keywords: ['cahaya'] }, { id: 'putri', name: 'Asrama', coaCode: 4202, tailCode: '', keywords: ['asrama putri'] });
+  for (const label of ['TRF DARI - CAHAYA', 'TRF DARI - CAHAYA PUTRI']) assert.strictEqual(coaOf(label, 50000, m), 3100, label);
+  assert.strictEqual(coaOf('TRF DARI - PROGRAM CAHAYA', 50000, m), 4202);
+});
+await ok("donors with the same name but different phones stay separate", () => {
+  loadCustom();
+  store.importMasterFromExcel(workbook({ Donatur: [{ NAMA: 'Donatur Uji', 'NO HP': '0899999999', 'PROGRAM DEFAULT': 'dapur' }, { NAMA: 'Donatur Uji', 'NO HP': '+62800000001' }] }), 'merge', 'donor');
+  assert.deepStrictEqual(store.getMaster().donors.map(d => d.defaultProgramId), ['maal', 'dapur']);
+  assert.strictEqual(coaOf('TRF DARI - DONATUR UJI'), 3100);
+});
+await ok("account wording, codes and JSON gaps that used to slip through", () => {
+  assert.strictEqual(fundOfAccount({ category: 'UMUM', name: 'Donasi Selain Zakat dan Wakaf' }), '');
+  assert.strictEqual(fundOfAccount({ category: 'Dana di luar zakat', name: 'A' }), '');
+  assert.strictEqual(categoryGroup({ category: 'INFAK', name: 'Biaya Pendidikan Dhuafa' }), 'Infak / Sedekah');
+  assert.strictEqual(categoryGroup({ category: 'ZAKAT', name: 'Penyaluran Zakat' }), null);
+  loadCustom();
+  const importCoa = rows => store.importMasterFromExcel(workbook({ COA: rows }), 'merge', 'coa');
+  assert.throws(() => importCoa([{ 'NO AKUN': 4.1, 'NAMA AKUN': 'A' }]), /teks/);
+  importCoa([{ 'NO AKUN': '4.1.11', 'NAMA AKUN': 'A' }]);
+  assert.throws(() => store.importMasterFromExcel(workbook({ Program: [{ ID: 'p', 'NAMA PROGRAM': 'P', COA: '4.11.1' }] }), 'merge', 'program'), /4\.11\.1/);
+  store.importConfigFromJson(JSON.stringify({ coaList: [{ code: 4101, name: 'Akun Satu', category: '' }] }), 'merge');
+  assert.strictEqual(accountByCode(4101).category, 'ZAKAT');
+  assert.throws(() => store.importConfigFromJson(JSON.stringify({ settings: { defaultBaselineCoa: 'INF-01' } }), 'merge'), /INF-01/);
+  const bare = customMaster(); delete bare.donors; delete bare.companyAliases;
+  store.importConfigFromJson(JSON.stringify(bare), 'replace');
+  assert.deepStrictEqual([store.getMaster().donors.length, store.getMaster().companyAliases.length], [0, 0]);
+});
+await ok("an own-organisation name cut off by the bank is not read as a fund", () => {
+  const m = customMaster();
+  m.companyAliases = ['Rumah Wakaf Rimba'];
+  assert.strictEqual(coaOf('Infaq Rumah Wakaf Rim', 50000, m), 4200);
+  assert.strictEqual(coaOf('Infaq Rumah Wakaf', 50000, m), 4200);
+  assert.strictEqual(coaOf('Infaq Rumah Wakaf R', 50000, m), 4200);
+  const general = structuredClone(m);
+  general.programs[2].keywords.push('wakaf');
+  assert.strictEqual(coaOf('pembangunan rumah wakaf', 50000, general), 4301);
+  assert.strictEqual(coaOf('Infaq Rumah Wakaf', 50000, general), 4200);
+  assert.strictEqual(coaOf('wakaf sumur', 50000, m), 4301);
+  m.companyAliases = ['Wakaf Sumur Umat'];
+  assert.strictEqual(coaOf('bayar wakaf sumur um', 50000, m), 4301);
+  assert.strictEqual(fundOfAccount({ category: 'UMUM', name: 'Donasi Tanpa Zakat' }), '');
+});
+await ok("JSON merge guards a number that changes fund like Excel does", () => {
+  for (const category of ['ZAKAT', '']) {
+    loadCustom();
+    const json = JSON.stringify({ coaList: [{ code: 4202, name: 'Zakat Perniagaan', category }] });
+    assert.ok(store.previewConfigImport(json, 'merge').warnings.some(text => text.includes('Dapur Santri')));
+    assert.ok(store.importConfigFromJson(json, 'merge').warnings.some(text => text.includes('Dapur Santri')));
+    assert.deepStrictEqual([programById('dapur').coaCode, fundOfAccount(accountByCode(4202)), coaOf('apa saja', 50222)], [3100, 'ZAKAT', 3100]);
+  }
+  loadCustom();
+  const whole = store.exportConfigToJson();
+  assert.deepStrictEqual(store.importConfigFromJson(whole, 'merge').warnings, []);
+  assert.strictEqual(store.exportConfigToJson(), whole);
+});
+await ok("a number reused for an expense account parks its programs", () => {
+  for (const mode of ['merge', 'replace']) {
+    loadCustom();
+    const { warnings } = store.importMasterFromExcel(workbook({ COA: [{ 'NO AKUN': 4202, 'NAMA AKUN': 'Beban Listrik', KATEGORI: 'BEBAN' }] }), mode, 'coa');
+    assert.strictEqual(programById('dapur').coaCode, 3100, mode);
+    assert.ok(warnings.some(text => text.includes('Dapur Santri')));
+  }
+});
+await ok("audit flags quarantine and expense accounts that hold a fund", () => {
+  const types = edit => { const m = customMaster(); edit(m); return auditCustom(m).map(issue => issue.type); };
+  assert.ok(types(m => { m.coaList[0] = { code: 3100, name: 'Zakat Perniagaan', category: 'ZAKAT' }; }).includes('restricted_quarantine'));
+  assert.ok(types(m => { m.coaList[5] = { code: 6100, name: 'Infak Beasiswa', category: 'Infak' }; }).includes('expense_is_receipt'));
+  const clean = types(() => {});
+  assert.ok(!clean.includes('restricted_quarantine') && !clean.includes('expense_is_receipt'));
+});
+await ok("a correction is ignored once its number belongs to another account", () => {
+  corrections.clearLearned();
+  const m = customMaster();
+  corrections.learnFromCorrection('kiriman rutin kantor', 'dapur', 4202, m.coaList[3]);
+  const decide = master => classifyDeterministic({ id: 'x', rawLabel: 'kiriman rutin kantor', rawAmount: 50000 }, master, { lookupLearned: corrections.lookupLearned });
+  assert.strictEqual(decide(m).matchedLayer, 'LEARNED');
+  const renamed = structuredClone(m); renamed.coaList[3].name = 'Dapur Umum';
+  assert.strictEqual(decide(renamed).matchedLayer, 'LEARNED');
+  const other = structuredClone(m); other.coaList[3] = { code: 4202, name: 'Zakat Perniagaan', category: 'ZAKAT' };
+  assert.notStrictEqual(decide(other).matchedLayer, 'LEARNED');
+  corrections.clearLearned();
+});
+await ok("changing name and fund in the form leaves loaded rows for the export prompt", () => {
+  loadCustom();
+  const events = [];
+  const stop = store.onAccountChanged(change => events.push(change));
+  store.updateCoa(store.getMaster().coaList.findIndex(c => c.code === 4202), { code: 4202, name: 'Zakat Perniagaan', category: 'ZAKAT' });
+  stop();
+  assert.deepStrictEqual(events.map(change => Boolean(change.reused)), [true]);
+});
+await ok("changing number, name and fund in one edit is not treated as a renumbering", () => {
+  const edit = change => {
+    loadCustom();
+    const events = [];
+    const stop = store.onAccountChanged(event => events.push(event));
+    store.updateCoa(store.getMaster().coaList.findIndex(c => c.code === 4202), change);
+    stop();
+    return events.map(event => [event.from, event.to, Boolean(event.reused)]);
+  };
+  assert.deepStrictEqual(edit({ code: 4205, name: 'Zakat Perniagaan', category: 'ZAKAT' }), [[4202, 4205, true]]);
+  assert.deepStrictEqual(edit({ code: 4205, name: 'Infak Dapur', category: 'Infak' }), [[4202, 4205, false]]);
+});
+await ok("a baseline that is an expense account never receives donations", () => {
+  const m = customMaster();
+  m.coaList.push({ code: 5901, name: 'Beban Listrik', category: 'BEBAN' });
+  m.settings.defaultBaselineCoa = 5901;
+  const row = classifyDeterministic({ id: 'x', rawLabel: 'infaq', rawAmount: 50000 }, m);
+  assert.deepStrictEqual([Number(row.assignedCoa), row.evidence.type], [3100, 'restricted_baseline']);
+  assert.ok(/beban/.test(row.reasoning));
+});
+await ok("correcting a label again after its number was reused takes effect", () => {
+  corrections.clearLearned();
+  corrections.learnFromCorrection('kiriman rutin kantor', null, 4202, { name: 'Infak Dapur Santri', category: 'INFAK' });
+  const zakat = { name: 'Zakat Perniagaan', category: 'ZAKAT' };
+  corrections.learnFromCorrection('kiriman rutin kantor', null, 4202, zakat);
+  const entry = corrections.lookupLearned('kiriman rutin kantor');
+  assert.deepStrictEqual([entry.account, entry.count], [zakat, 1]);
+  corrections.clearLearned();
+});
+await ok("a large custom master stays fast", async () => {
+  const m = customMaster();
+  const word = n => 'k' + [...String(n)].map(d => 'abcdefghij'[d]).join('') + 'x';
+  m.programs = Array.from({ length: 200 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, coaCode: 4202, tailCode: '', keywords: Array.from({ length: 25 }, (_, j) => word(i * 25 + j)) }));
+  const rows = Array.from({ length: 3000 }, (_, i) => ({ id: i, rawLabel: `titip ${word(i)} dari kami`, rawAmount: 50000 }));
+  const started = performance.now();
+  const out = await classifyBatch(rows, m);
+  assert.ok(out.every((r, i) => r.evidence.value === word(i)));
+  assert.ok(performance.now() - started < 2500, `${Math.round(performance.now() - started)} ms`);
 });
 store.resetToDefaults();
 

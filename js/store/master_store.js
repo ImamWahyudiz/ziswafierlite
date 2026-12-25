@@ -1,8 +1,10 @@
 import { DEFAULT_MASTER_DATA } from "../config/default_presets.js";
-import { sanitizeInputText, sanitizeSlug, sanitizePhone, sanitizeCoaCode } from "../engine/sanitizer.js";
+import { sanitizeInputText, sanitizeSlug, sanitizePhone, sanitizeCoaCode, writtenCoaCode, tailCodeProblem } from "../engine/sanitizer.js";
+import { fundOfAccount, isOtherAccount, namesOneFund } from "../engine/evidence.js";
 
 const STORAGE_KEY = "ziswaf_demo_master_v1";
 const BACKUP_STORAGE_KEY = "ziswaf_last_config_backup_v1";
+const UNREADABLE_STORAGE_KEY = "ziswaf_unreadable_config_v1";
 export const CURRENT_SCHEMA_VERSION = 2;
 
 const storage = (() => {
@@ -46,18 +48,27 @@ function cleanStringList(value, max = 50) {
   return [...new Set(values.map(item => sanitizeInputText(item, max)).filter(Boolean))];
 }
 
+/** `code` is the numeric key used everywhere; `displayCode` keeps the institution's own notation. */
 function normalizeCoa(entry) {
+  const { displayCode: known, ...rest } = entry || {};
+  const code = sanitizeCoaCode(rest.code);
+  const displayCode = typeof rest.code === 'string' ? writtenCoaCode(rest.code)
+    : sanitizeCoaCode(known) === code ? writtenCoaCode(known) : '';
   return {
-    ...entry,
-    code: sanitizeCoaCode(entry?.code),
-    name: sanitizeInputText(entry?.name, 120),
-    category: sanitizeInputText(entry?.category, 50) || 'UMUM'
+    ...rest,
+    code,
+    ...(displayCode ? { displayCode } : {}),
+    name: sanitizeInputText(rest.name, 120),
+    category: sanitizeInputText(rest.category, 50) || 'UMUM'
   };
 }
 
 function normalizeProgram(entry) {
+  const { priority, ...rest } = entry || {};
+  // An unreadable priority means "not set"; turning it into 0 would rank the program last.
+  const hasPriority = priority !== null && String(priority ?? '').trim() !== '' && Number.isFinite(Number(priority));
   return {
-    ...entry,
+    ...rest,
     id: sanitizeSlug(entry?.id, 50),
     name: sanitizeInputText(entry?.name, 120),
     coaCode: sanitizeCoaCode(entry?.coaCode),
@@ -66,7 +77,7 @@ function normalizeProgram(entry) {
     keywords: cleanStringList(entry?.keywords),
     hiddenKeywords: cleanStringList(entry?.hiddenKeywords),
     description: sanitizeInputText(entry?.description, 500),
-    ...(entry?.priority !== undefined ? { priority: Number(entry.priority) || 0 } : {})
+    ...(hasPriority ? { priority: Number(priority) } : {})
   };
 }
 
@@ -113,7 +124,7 @@ function ensureSystemCoas(master) {
   master.coaList.sort((a, b) => a.code - b.code);
 }
 
-export function validateMasterData(candidate) {
+export function validateMasterData(candidate, { allowEqualSystemAccounts = false } = {}) {
   const errors = [];
   const coaCodes = new Set();
   for (const coa of candidate.coaList || []) {
@@ -145,6 +156,9 @@ export function validateMasterData(candidate) {
   const settings = candidate.settings || {};
   for (const [label, code] of [['karantina', settings.defaultUnauthorizedCoa], ['baseline', settings.defaultBaselineCoa], ['beban', settings.expenseCoa]]) {
     if (!coaCodes.has(code)) errors.push(`Akun sistem ${label} (${code}) tidak ada di master COA.`);
+  }
+  if (!allowEqualSystemAccounts && new Set([settings.defaultUnauthorizedCoa, settings.defaultBaselineCoa, settings.expenseCoa]).size < 3) {
+    errors.push('Nomor akun Karantina, Baseline, dan Beban tidak boleh sama satu sama lain.');
   }
   if (errors.length) throw new Error(errors.slice(0, 8).join('\n'));
   return true;
@@ -190,28 +204,55 @@ function normalizeMaster(candidate, { repair = false } = {}) {
     });
   }
   const coaCodes = new Set(normalized.coaList.map(coa => coa.code));
-  if (repair) {
-    const programIds = new Set(normalized.programs.map(program => program.id));
-    normalized.programs = normalized.programs.map(program => ({
-      ...program,
-      coaCode: coaCodes.has(program.coaCode) ? program.coaCode : fallbackCoa,
-      parentCoaCode: coaCodes.has(program.parentCoaCode) ? program.parentCoaCode : null
-    }));
-    normalized.donors = normalized.donors.map(donor => ({
-      ...donor,
-      defaultProgramId: programIds.has(donor.defaultProgramId) ? donor.defaultProgramId : '',
-      defaultCoa: coaCodes.has(donor.defaultCoa) ? donor.defaultCoa : fallbackCoa
-    }));
-  }
-  validateMasterData(normalized);
+  if (repair) parkOrphans(normalized);
+  // Saved data always loads; a flaw in it is shown by the configuration check, not punished with a reset.
+  validateMasterData(normalized, { allowEqualSystemAccounts: repair });
   return normalized;
+}
+
+/**
+ * Programs and donors whose account is gone, or whose number now belongs to another fund, wait on the
+ * quarantine account, so their money is held for review instead of silently changing fund. `stated` holds
+ * the ones the imported file itself placed. Returns one line per kind.
+ */
+function parkOrphans(master, { previous = [], stated = new Set() } = {}) {
+  const accounts = new Map(master.coaList.map(coa => [coa.code, coa]));
+  const taken = new Set(previous.filter(coa => accounts.has(coa.code) && isOtherAccount(coa, accounts.get(coa.code))).map(coa => coa.code));
+  const valid = code => accounts.has(code) && !taken.has(code);
+  const quarantine = master.settings.defaultUnauthorizedCoa;
+  const parked = { programs: [], donors: [] };
+  master.programs = master.programs.map(program => {
+    if (stated.has(program)) return program;
+    const parentCoaCode = valid(program.parentCoaCode) ? program.parentCoaCode : null;
+    if (valid(program.coaCode)) return { ...program, parentCoaCode };
+    parked.programs.push(program.name);
+    return { ...program, coaCode: quarantine, parentCoaCode };
+  });
+  const programsById = new Map(master.programs.map(program => [program.id, program]));
+  master.donors = master.donors.map(donor => {
+    if (stated.has(donor)) return donor;
+    // The program decides where the money goes; its account is only copied onto the donor.
+    const program = programsById.get(donor.defaultProgramId);
+    if (program ? accounts.has(donor.defaultCoa) && donor.defaultCoa !== quarantine && !taken.has(donor.defaultCoa) : !donor.defaultProgramId && valid(donor.defaultCoa)) return donor;
+    if (!program) parked.donors.push(donor.name);
+    return { ...donor, defaultProgramId: program?.id || '', defaultCoa: program?.coaCode || quarantine };
+  });
+  const list = names => names.slice(0, 5).join(', ') + (names.length > 5 ? `, dan ${names.length - 5} lainnya` : '');
+  return [
+    ...(parked.programs.length ? [`${parked.programs.length} program lama kehilangan akunnya (hilang atau nomornya kini milik dana lain) dan diarahkan ke karantina: ${list(parked.programs)}.`] : []),
+    ...(parked.donors.length ? [`${parked.donors.length} donatur lama kehilangan program atau akun default dan diarahkan ke karantina: ${list(parked.donors)}.`] : [])
+  ];
 }
 
 function commitMaster(candidate, options) {
   const nextState = normalizeMaster(candidate, options);
+  const before = new Map(state.coaList.map(coa => [coa.code, coa]));
   persist(nextState);
   state = nextState;
   notify();
+  // An import can hand a used number to another fund; corrections learned for it no longer apply.
+  announceAccountChanges(nextState.coaList.filter(coa => before.has(coa.code) && isOtherAccount(before.get(coa.code), coa))
+    .map(coa => ({ from: coa.code, to: coa.code, name: coa.name, reused: true })));
   return deepClone(state);
 }
 
@@ -221,6 +262,28 @@ export function migrateMasterData(candidate) {
 
 let state = deepClone(DEFAULT_MASTER_DATA);
 const subscribers = new Set();
+const accountListeners = new Set();
+
+/**
+ * Calls back with { from, to, name } when an account is renumbered or renamed, and with `reused: true`
+ * when its number now belongs to an account of another fund. Returns the unsubscriber.
+ */
+export function onAccountChanged(callback) {
+  accountListeners.add(callback);
+  return () => accountListeners.delete(callback);
+}
+
+function announceAccountChanges(changes) {
+  for (const change of changes) accountListeners.forEach(callback => callback(change));
+}
+
+function saveBackup() {
+  try {
+    storageAccessor.setItem(BACKUP_STORAGE_KEY, exportConfigToJson());
+  } catch (error) {
+    throw new Error(`Backup sebelum impor tidak dapat dibuat: ${error?.message || 'penyimpanan tidak tersedia'}`);
+  }
+}
 
 function persist(value = state) {
   try {
@@ -256,6 +319,9 @@ function init() {
   } catch (e) {
     state = normalizeMaster(DEFAULT_MASTER_DATA);
     try {
+      // Keep the unreadable configuration: it is the only copy of the institution's own data.
+      const unreadable = storageAccessor.getItem(STORAGE_KEY);
+      if (unreadable) storageAccessor.setItem(UNREADABLE_STORAGE_KEY, unreadable);
       persist();
     } catch {
       storageAccessor = memoryStorage;
@@ -313,11 +379,12 @@ export function updateSystemAccounts({ unauthCode, unauthName, umumCode, umumNam
 
   const next = deepClone(state);
   const prevSys = getSystemCodes(next);
-  const replacements = new Map([
-    [prevSys.unauth, uCode],
-    [prevSys.umum, bCode],
-    [prevSys.expense, eCode]
-  ]);
+  // A number that is not in the COA yet renumbers the account, and everything on it moves along.
+  // Picking another existing account only changes which account plays the role.
+  const existingCodes = new Set(next.coaList.map(coa => coa.code));
+  const changes = [[prevSys.unauth, uCode, uName], [prevSys.umum, bCode, bName], [prevSys.expense, eCode, eName]]
+    .filter(([from, to]) => from !== to && !existingCodes.has(to));
+  const replacements = new Map(changes);
 
   next.settings = {
     ...next.settings,
@@ -343,18 +410,21 @@ export function updateSystemAccounts({ unauthCode, unauthName, umumCode, umumNam
   }));
 
   coaMap.set(uCode, {
+    ...coaMap.get(uCode),
     code: uCode,
     name: uName,
     category: coaMap.get(uCode)?.category || "UMUM"
   });
 
   coaMap.set(bCode, {
+    ...coaMap.get(bCode),
     code: bCode,
     name: bName,
     category: coaMap.get(bCode)?.category || "UMUM"
   });
 
   coaMap.set(eCode, {
+    ...coaMap.get(eCode),
     code: eCode,
     name: eName,
     category: coaMap.get(eCode)?.category || "BEBAN"
@@ -372,7 +442,11 @@ export function updateSystemAccounts({ unauthCode, unauthName, umumCode, umumNam
     }
   }
 
+  const before = state.coaList;
   const committed = commitMaster(next);
+  const renamed = before.map(coa => ({ coa, now: committed.coaList.find(item => item.code === coa.code) }))
+    .filter(({ coa, now }) => now && now.name !== coa.name && !isOtherAccount(coa, now)).map(({ now }) => [now.code, now.code, now.name]);
+  announceAccountChanges([...changes, ...renamed].map(([from, to, name]) => ({ from, to, name })));
   return getSystemCodes(committed);
 }
 
@@ -409,6 +483,15 @@ function findColumn(headers, aliases, excludedCols = []) {
   return null;
 }
 
+/** The account-code column. A bare "NO" is usually a row counter, so it counts only when nothing better exists. */
+function findCodeColumn(headers) {
+  const candidates = headers.filter(h => !/nama|name|uraian|keterangan|deskripsi|description|kategori|category|jenis|tipe|type|induk|parent|level|kelompok|golongan|grup|group|saldo|balance/i.test(h));
+  const clean = h => String(h).toLowerCase().replace(/[\s_.-]+/g, ' ').trim();
+  return findColumn(candidates, ["no akun", "nomor akun", "kode akun", "no rekening", "nomor rekening", "kode rekening", "no perkiraan", "nomor perkiraan", "kode perkiraan",
+    "kode coa", "coa code", "account code", "account number", "account no", "coa"])
+    || ["kode", "code", "akun", "account", "nomor", "no"].map(alias => candidates.find(h => clean(h) === alias)).find(Boolean) || null;
+}
+
 function findCOASheet(workbook) {
   if (!workbook.SheetNames || !workbook.Sheets) return null;
   // 1. Check Sheet Name
@@ -423,7 +506,7 @@ function findCOASheet(workbook) {
     const data = globalThis.XLSX.utils.sheet_to_json(ws, { defval: "" });
     if (data.length > 0) {
       const headers = Object.keys(data[0]);
-      const hasCode = headers.some(h => /no\s*akun|kode\s*akun|no\s*rek|kode\s*rek|no\s*perkiraan|kode\s*perkiraan|^coa$|^kode$|^no$/i.test(h));
+      const hasCode = headers.some(h => /(?:no|nomor|kode)[\s._]*(?:akun|rek|perkiraan|coa)|account\s*(?:code|no|number)|coa\s*code|^coa$|^kode$|^no$/i.test(h));
       const hasName = headers.some(h => /nama\s*akun|nama\s*rek|nama\s*perkiraan|^nama$|uraian|keterangan/i.test(h));
       const hasIdProg = headers.some(h => /^id$|id\s*program|kode\s*program/i.test(h));
       const hasPhone = headers.some(h => /no\s*hp|phone|telepon|handphone/i.test(h));
@@ -479,6 +562,11 @@ function findDonorSheet(workbook) {
   return null;
 }
 
+/** The stored configuration this version could not read, kept as text; null when there is none. */
+export function getUnreadableConfig() {
+  try { return storageAccessor.getItem(UNREADABLE_STORAGE_KEY); } catch { return null; }
+}
+
 export function getMaster() {
   return deepClone(state);
 }
@@ -500,6 +588,46 @@ export function subscribe(callback) {
   return () => {
     subscribers.delete(callback);
   };
+}
+
+const isBlank = value => value === undefined || value === null || String(value).trim() === '';
+const writtenForm = coa => coa.displayCode || String(coa.code);
+
+/** Two accounts may not end up on one number: "4.1.11" and "4.11.1" are both 4111. */
+function assertNoCodeClash(incoming, existing = []) {
+  const seen = new Map();
+  for (const { source, coa } of incoming) {
+    const twin = seen.get(coa.code);
+    if (twin) throw new Error(`Kode akun ${writtenForm(twin.coa)} (${twin.source}) dan ${writtenForm(coa)} (${source}) dianggap nomor yang sama. Ubah salah satunya.`);
+    seen.set(coa.code, { source, coa });
+    const old = existing.find(item => item.code === coa.code);
+    if (old && writtenForm(old) !== writtenForm(coa) && old.name.toLowerCase() !== coa.name.toLowerCase()) {
+      throw new Error(`Kode akun ${writtenForm(coa)} (${source}) dianggap sama dengan akun ${writtenForm(old)} '${old.name}' yang sudah ada.`);
+    }
+  }
+}
+
+/**
+ * Category for an imported account that states none. The known one is kept, because losing it would let
+ * zakat and infaq mix; but when the number gets a name that states another fund, the name decides.
+ */
+function inheritedCategory(known, name) {
+  if (!known) return '';
+  const renamed = known.name.toLowerCase() !== sanitizeInputText(name, 120).toLowerCase();
+  return renamed && namesOneFund(name) && fundOfAccount({ name }) !== fundOfAccount(known) ? '' : known.category;
+}
+
+/** Same person: same ID or name; the same phone only when one name continues the other, since families share numbers. */
+function findSameDonor(donors, { id, name, phone }) {
+  const lower = name.toLowerCase();
+  const digits = value => String(value || '').replace(/\D/g, '').replace(/^(?:62|0)+/, '');
+  const samePhone = donor => Boolean(phone) && digits(donor.phone) === digits(phone);
+  const continues = (a, b) => `${a} `.startsWith(`${b} `) || `${b} `.startsWith(`${a} `);
+  const named = donors.map((donor, index) => ({ donor, index })).filter(({ donor }) => donor.name.toLowerCase() === lower);
+  // Two phones, two people, even under one name.
+  const same = named.find(({ donor }) => samePhone(donor)) || named.find(({ donor }) => !phone || !donor.phone);
+  if (same) return same.index;
+  return donors.findIndex(donor => (id && donor.id === id) || (samePhone(donor) && continues(donor.name.toLowerCase(), lower)));
 }
 
 /**
@@ -559,31 +687,41 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
   let programCount = 0;
   let donorCount = 0;
   const errorLogs = [];
+  const stated = new Set();
 
   // 1. Process COA Sheet
   if (coaSheet) {
     const coaData = globalThis.XLSX.utils.sheet_to_json(coaSheet, { defval: "" });
     const headers = coaData.length > 0 ? Object.keys(coaData[0]) : [];
-    const codeCol = findColumn(headers, ["no akun", "no_akun", "kode akun", "kode_akun", "no rekening", "kode rekening", "no perkiraan", "kode perkiraan", "coa", "kode", "nomor", "no"]);
-    const nameCol = findColumn(headers, ["nama akun", "nama_akun", "nama rekening", "nama perkiraan", "nama coa", "uraian", "keterangan", "deskripsi", "nama"], [codeCol]);
+    const codeCol = findCodeColumn(headers);
+    const nameCol = findColumn(headers, ["nama akun", "nama_akun", "account name", "nama rekening", "nama perkiraan", "nama coa", "uraian", "keterangan", "deskripsi", "nama", "akun", "account"], [codeCol]);
     const categoryCol = findColumn(headers, ["kategori", "category", "tipe", "type", "jenis"], [codeCol, nameCol]);
+    if (/^(?:no|nomor)\.?$/i.test(String(codeCol || '').trim()) && coaData.length > 1 && coaData.every((row, i) => Number(row[codeCol]) === i + 1)) {
+      throw new Error(`Kolom '${codeCol}' tampak seperti nomor urut, bukan kode akun. Beri judul 'NO AKUN' pada kolom kode akun.`);
+    }
 
-    const parsedCoa = [];
+    const incoming = [];
     coaData.forEach((row, rowIdx) => {
-      const rawCode = codeCol ? row[codeCol] : row["NO AKUN"] || row["COA"] || row["KODE AKUN"];
-      const rawName = nameCol ? row[nameCol] : row["NAMA AKUN"] || row["AKUN"] || row["NAMA"];
-      const rawCategory = categoryCol ? row[categoryCol] : row["KATEGORI"] || row["CATEGORY"];
+      const rawCode = codeCol ? row[codeCol] : undefined;
+      const rawName = nameCol ? row[nameCol] : undefined;
+      const rawCategory = categoryCol ? row[categoryCol] : undefined;
+      const code = sanitizeCoaCode(rawCode);
+      if (typeof rawCode === 'number' && !Number.isInteger(rawCode)) {
+        throw new Error(`Kode akun ${rawCode} (baris ${rowIdx + 2}) terbaca sebagai bilangan desimal. Format kolom kode akun sebagai teks di Excel.`);
+      }
+      const sameNumber = state.coaList.find(coa => coa.code === code);
+      const sameName = sameNumber?.name.toLowerCase() === sanitizeInputText(rawName, 120).toLowerCase();
+      const known = mode === 'merge' || sameName ? sameNumber : undefined;
+      const coa = normalizeCoa({ ...known, code: rawCode, name: rawName, category: isBlank(rawCategory) ? inheritedCategory(known, rawName) : rawCategory });
 
-      const codeNum = sanitizeCoaCode(rawCode);
-      const nameStr = sanitizeInputText(rawName, 120);
-      const catStr = sanitizeInputText(rawCategory, 50) || "UMUM";
-
-      if (codeNum && nameStr) {
-        parsedCoa.push({ code: codeNum, name: nameStr, category: catStr });
-      } else if (rawCode || rawName) {
-        errorLogs.push(`COA Baris ${rowIdx + 2}: Kode (${rawCode}) atau Nama (${rawName}) tidak valid.`);
+      if (coa.code && coa.name) {
+        incoming.push({ source: `baris ${rowIdx + 2}`, coa });
+      } else if (!isBlank(rawCode) || !isBlank(rawName)) {
+        errorLogs.push(`COA Baris ${rowIdx + 2}: Kode (${rawCode ?? ''}) atau Nama (${rawName ?? ''}) tidak valid; kode akun harus berupa angka.`);
       }
     });
+    assertNoCodeClash(incoming, mode === 'merge' ? state.coaList : []);
+    const parsedCoa = incoming.map(item => item.coa);
 
     if (parsedCoa.length > 0) {
       const sys = getSystemCodes(state);
@@ -634,7 +772,7 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
     const progHeaders = programData.length > 0 ? Object.keys(programData[0]) : [];
     const idCol = findColumn(progHeaders, ["id", "id program", "kode program", "id_program", "kode"]);
     const nameColProg = findColumn(progHeaders, ["nama program", "nama_program", "program", "nama"], [idCol]);
-    const coaColProg = findColumn(progHeaders, ["no akun", "coa", "kode akun", "no_akun", "kode_akun"], [idCol, nameColProg]);
+    const coaColProg = findColumn(progHeaders.filter(h => !/induk|parent/i.test(h)), ["no akun", "coa", "kode akun", "no_akun", "kode_akun", "nomor akun", "account code"], [idCol, nameColProg]);
     const tailColProg = findColumn(progHeaders, ["kode ekor", "ekor", "kode_ekor", "tail"], [idCol, nameColProg, coaColProg]);
     const keywordsColProg = findColumn(progHeaders, ["keywords", "kata kunci", "kata_kunci"], [idCol, nameColProg, coaColProg, tailColProg]);
     const descColProg = findColumn(progHeaders, ["deskripsi", "description", "keterangan"], [idCol, nameColProg, coaColProg, tailColProg, keywordsColProg]);
@@ -650,30 +788,34 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
 
       const idStr = sanitizeSlug(rawId, 50);
       const nameStr = sanitizeInputText(rawName, 120);
-      const coaNum = sanitizeCoaCode(rawCoa) || 0;
-      const tailStr = sanitizeInputText(rawTail, 10);
-      const descStr = sanitizeInputText(rawDesc, 500);
-
-      let keywordsArr = [];
-      if (Array.isArray(rawKeywords)) {
-        keywordsArr = rawKeywords.map(k => sanitizeInputText(k, 50)).filter(Boolean);
-      } else if (rawKeywords) {
-        keywordsArr = String(rawKeywords).split(/[;,]/).map(k => sanitizeInputText(k, 50)).filter(Boolean);
-      }
+      const rawParent = [row["PARENT COA"], row["PARENT_COA"], row["INDUK"]].find(value => !isBlank(value));
 
       if (idStr && nameStr) {
-        parsedPrograms.push({
+        if (parsedPrograms.some(program => program.id === idStr)) throw new Error(`ID Program '${idStr}' muncul lebih dari sekali di berkas (baris ${rowIdx + 2}).`);
+        // Merging only overwrites what the file states; blank cells keep the current value.
+        const known = mode === 'merge' ? state.programs.find(program => program.id === idStr) : null;
+        const tailCode = isBlank(rawTail) ? known?.tailCode || '' : sanitizeInputText(rawTail, 10);
+        const account = state.coaList.find(coa => coa.code === sanitizeCoaCode(rawCoa));
+        if (account?.displayCode && writtenCoaCode(rawCoa) && writtenCoaCode(rawCoa) !== account.displayCode) {
+          throw new Error(`Program '${nameStr}' (baris ${rowIdx + 2}) merujuk akun ${rawCoa}, sedangkan akun dengan angka itu tertulis ${account.displayCode}.`);
+        }
+        const tailProblem = tailCode !== known?.tailCode ? tailCodeProblem(tailCode) : '';
+        if (tailProblem) throw new Error(`Program '${nameStr}' (baris ${rowIdx + 2}): ${tailProblem}`);
+        const parsedProgram = {
+          hiddenKeywords: [],
+          ...known,
           id: idStr,
           name: nameStr,
-          coaCode: coaNum,
-          tailCode: tailStr,
-          keywords: keywordsArr,
-          hiddenKeywords: [],
-          parentCoaCode: sanitizeCoaCode(row["PARENT COA"]) || sanitizeCoaCode(row["PARENT_COA"]) || sanitizeCoaCode(row["INDUK"]) || null,
-          description: descStr
-        });
-      } else if (rawId || rawName) {
-        errorLogs.push(`Program Baris ${rowIdx + 2}: ID (${rawId}) atau Nama (${rawName}) tidak valid.`);
+          coaCode: isBlank(rawCoa) ? known?.coaCode || 0 : sanitizeCoaCode(rawCoa) || 0,
+          tailCode,
+          keywords: isBlank(rawKeywords) ? known?.keywords || [] : cleanStringList(rawKeywords),
+          parentCoaCode: rawParent === undefined ? known?.parentCoaCode || null : sanitizeCoaCode(rawParent),
+          description: isBlank(rawDesc) ? known?.description || '' : sanitizeInputText(rawDesc, 500)
+        };
+        parsedPrograms.push(parsedProgram);
+        if (!isBlank(rawCoa) || !known) stated.add(parsedProgram);
+      } else if (!isBlank(rawId) || !isBlank(rawName)) {
+        errorLogs.push(`Program Baris ${rowIdx + 2}: ID (${rawId ?? ''}) atau Nama (${rawName ?? ''}) tidak valid.`);
       }
     });
 
@@ -709,15 +851,17 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
 
       const nameStr = sanitizeInputText(rawName, 100);
       const phoneStr = sanitizePhone(rawPhone, 25);
+      // The column is often filled with the program's name instead of its ID.
       const progStr = sanitizeSlug(rawProg, 50);
+      const program = state.programs.find(item => item.id === progStr)
+        || state.programs.find(item => item.name.toLowerCase() === String(rawProg ?? '').trim().toLowerCase());
+      if (progStr && !program) throw new Error(`Donatur '${nameStr}' (baris ${rowIdx + 2}) merujuk program '${rawProg}' yang tidak ada.`);
 
       if (nameStr) {
         parsedDonors.push({
-          id: `donor-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: nameStr,
-          phone: phoneStr,
-          defaultProgramId: progStr,
-          defaultCoa
+          ...(phoneStr ? { phone: phoneStr } : {}),
+          ...(program ? { defaultProgramId: program.id, defaultCoa: program.coaCode } : {})
         });
       } else if (rawName || rawPhone) {
         errorLogs.push(`Donatur Baris ${rowIdx + 2}: Nama tidak valid.`);
@@ -725,23 +869,17 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
     });
 
     if (parsedDonors.length > 0) {
-      if (mode === 'replace') {
-        state.donors = parsedDonors;
-        donorCount = parsedDonors.length;
-      } else {
-        // Merge mode: match by phone or name
-        const existing = [...state.donors];
-        parsedDonors.forEach(newD => {
-          const matchIdx = existing.findIndex(d => (newD.phone && d.phone === newD.phone) || d.name.toLowerCase() === newD.name.toLowerCase());
-          if (matchIdx >= 0) {
-            existing[matchIdx] = { ...existing[matchIdx], ...newD, id: existing[matchIdx].id };
-          } else {
-            existing.push(newD);
-          }
-        });
-        state.donors = existing;
-        donorCount = parsedDonors.length;
-      }
+      const donors = mode === 'replace' ? [] : [...state.donors];
+      const newDonor = donor => ({ id: `donor-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, phone: '', defaultProgramId: '', defaultCoa, ...donor });
+      parsedDonors.forEach(donor => {
+        const matchIdx = mode === 'replace' ? -1 : findSameDonor(donors, donor);
+        const merged = matchIdx >= 0 ? { ...donors[matchIdx], ...donor } : newDonor(donor);
+        if (matchIdx >= 0) donors[matchIdx] = merged;
+        else donors.push(merged);
+        if (donor.defaultProgramId || matchIdx < 0) stated.add(merged);
+      });
+      state.donors = donors;
+      donorCount = parsedDonors.length;
     }
   }
 
@@ -762,21 +900,33 @@ function importMasterFromExcelDraft(workbook, mode = 'merge', targetEntity = nul
     programCount,
     donorCount,
     totalImported,
-    message: `${summary.join(', ')} berhasil ${mode === 'replace' ? 'ditimpa' : 'ditambahkan'}.`,
-    errors: errorLogs
+    message: `${summary.join(', ')} berhasil ${mode === 'replace' ? 'ditimpa' : 'ditambahkan'}.`
+      + (errorLogs.length ? ` ${errorLogs.length} baris dilewati: ${errorLogs.slice(0, 3).join(' ')}` : ''),
+    errors: errorLogs,
+    stated
   };
 }
 
-export function importMasterFromExcel(workbook, mode = 'merge', targetEntity = null) {
+/** Works out the import without changing anything; throws when the file itself is inconsistent. */
+function planExcelImport(workbook, mode, targetEntity) {
   const original = deepClone(state);
   try {
-    const result = importMasterFromExcelDraft(workbook, mode, targetEntity);
-    commitMaster(state, { repair: mode === 'replace' });
-    return result;
-  } catch (error) {
+    const { stated, ...result } = importMasterFromExcelDraft(workbook, mode, targetEntity);
+    // Only data the file did not place itself can be left behind; mistakes inside the file are reported by validation.
+    const warnings = parkOrphans(state, { previous: original.coaList, stated });
+    return { next: normalizeMaster(state), result: { ...result, warnings } };
+  } finally {
     state = original;
-    throw error;
   }
+}
+
+export const previewMasterImport = (workbook, mode = 'merge', targetEntity = null) => planExcelImport(workbook, mode, targetEntity).result;
+
+export function importMasterFromExcel(workbook, mode = 'merge', targetEntity = null) {
+  const { next, result } = planExcelImport(workbook, mode, targetEntity);
+  saveBackup();
+  commitMaster(next);
+  return result;
 }
 
 // ─── CRUD: COA ───────────────────────────────────────────────────────────────
@@ -787,7 +937,7 @@ export function addCoa(entry) {
   const category = sanitizeInputText(entry?.category, 50) || 'UMUM';
   if (!code || !name) throw new Error('Kode dan Nama Akun wajib diisi dengan format valid');
   if (state.coaList.some(c => c.code === code)) throw new Error(`Kode COA ${code} sudah ada`);
-  commitMaster({ ...state, coaList: [...state.coaList, { ...entry, code, name, category }].sort((a, b) => a.code - b.code) });
+  commitMaster({ ...state, coaList: [...state.coaList, { ...normalizeCoa(entry), name, category }].sort((a, b) => a.code - b.code) });
 }
 
 export function updateCoa(idx, entry) {
@@ -799,7 +949,11 @@ export function updateCoa(idx, entry) {
   const previous = state.coaList[idx];
   if (!previous) throw new Error('COA tidak ditemukan');
   const next = deepClone(state);
-  next.coaList = next.coaList.map((c, i) => i === idx ? { ...c, ...entry, code, name, category } : c);
+  next.coaList = next.coaList.map((c, i) => i === idx ? { ...normalizeCoa({ ...c, ...entry }), name, category } : c);
+  // The system-account form shows its own copy of the name.
+  for (const [codeKey, nameKey] of [['defaultUnauthorizedCoa', 'defaultUnauthorizedName'], ['defaultBaselineCoa', 'defaultBaselineName'], ['expenseCoa', 'expenseName']]) {
+    if (next.settings[codeKey] === previous.code) next.settings[nameKey] = name;
+  }
   if (previous.code !== code) {
     next.programs = next.programs.map(p => ({
       ...p,
@@ -812,6 +966,10 @@ export function updateCoa(idx, entry) {
     if (next.settings.expenseCoa === previous.code) next.settings.expenseCoa = code;
   }
   commitMaster(next);
+  // An account that changed meaning is not a renumbering: loaded rows keep their old account, so the export asks.
+  // commitMaster already reported it when the number stayed the same.
+  const reused = isOtherAccount(previous, { name, category });
+  if (previous.code !== code || (!reused && previous.name !== name)) announceAccountChanges([{ from: previous.code, to: code, name, reused }]);
 }
 
 export function deleteCoa(idx) {
@@ -863,6 +1021,7 @@ export function addProgram(entry) {
   if (!state.coaList.some(c => c.code === coaCode)) throw new Error(`COA ${coaCode || '(kosong)'} tidak ada di master COA`);
   if (parentCoaCode && !state.coaList.some(c => c.code === parentCoaCode)) throw new Error(`Induk COA ${parentCoaCode} tidak ada di master COA`);
   if (state.programs.some(p => p.id === id)) throw new Error(`ID Program '${id}' sudah ada`);
+  if (tailCodeProblem(tailCode)) throw new Error(tailCodeProblem(tailCode));
   if (tailCode && state.programs.some(p => p.tailCode === tailCode)) throw new Error(`Kode ekor '${tailCode}' sudah digunakan`);
   commitMaster({
     ...state,
@@ -892,6 +1051,7 @@ export function updateProgram(idx, entry) {
   if (!state.coaList.some(c => c.code === coaCode)) throw new Error(`COA ${coaCode || '(kosong)'} tidak ada di master COA`);
   if (parentCoaCode && !state.coaList.some(c => c.code === parentCoaCode)) throw new Error(`Induk COA ${parentCoaCode} tidak ada di master COA`);
   if (state.programs.some((p, i) => i !== idx && p.id === id)) throw new Error(`ID Program '${id}' sudah digunakan`);
+  if (tailCode !== existingProgram.tailCode && tailCodeProblem(tailCode)) throw new Error(tailCodeProblem(tailCode));
   if (tailCode && state.programs.some((p, i) => i !== idx && p.tailCode === tailCode)) throw new Error(`Kode ekor '${tailCode}' sudah digunakan`);
   const next = deepClone(state);
   next.programs[idx] = {
@@ -1024,9 +1184,21 @@ function parseConfigJson(jsonStr) {
   return parsed;
 }
 
+/** The configuration an import would give, plus notes on what the import leaves without an account. */
 function buildConfigDraft(parsed, mode) {
+  const stated = new Set();
   if (!['replace', 'merge'].includes(mode)) throw new Error(`Mode impor '${mode}' tidak dikenal.`);
-  const base = mode === 'replace' ? deepClone(DEFAULT_MASTER_DATA) : deepClone(state);
+  // Replacing with a partial file would fill the gaps with the built-in demo accounts.
+  if (mode === 'replace' && !(Array.isArray(parsed.coaList) && Array.isArray(parsed.programs))) {
+    throw new Error('Mode timpa memerlukan berkas konfigurasi lengkap (coaList dan programs). Gunakan mode gabung untuk berkas sebagian.');
+  }
+  const badCode = (Array.isArray(parsed.coaList) ? parsed.coaList : []).find(coa => coa?.name && !sanitizeCoaCode(coa.code));
+  if (badCode) throw new Error(`Kode akun '${badCode.code ?? ''}' (${badCode.name}) tidak valid; kode akun harus berupa angka.`);
+  for (const key of ['defaultUnauthorizedCoa', 'defaultBaselineCoa', 'expenseCoa']) {
+    const value = parsed.settings?.[key];
+    if (!isBlank(value) && !sanitizeCoaCode(value)) throw new Error(`Akun sistem '${value}' tidak valid; kode akun harus berupa angka.`);
+  }
+  const base = mode === 'replace' ? { ...deepClone(DEFAULT_MASTER_DATA), donors: [], companyAliases: [] } : deepClone(state);
   if (parsed.settings && typeof parsed.settings === 'object') {
     base.settings = normalizeSettings({ ...base.settings, ...parsed.settings });
   }
@@ -1045,18 +1217,25 @@ function buildConfigDraft(parsed, mode) {
     }
   } else {
     if (Array.isArray(parsed.coaList)) {
+      // Merging only overwrites the fields the file contains.
       const coaMap = new Map(base.coaList.map(c => [c.code, c]));
-      parsed.coaList.forEach(c => {
-        const normalized = normalizeCoa(c);
-        if (normalized.code && normalized.name) coaMap.set(normalized.code, normalized);
-      });
+      const incoming = parsed.coaList.map((c, i) => {
+        const known = coaMap.get(sanitizeCoaCode(c?.code));
+        return { source: `akun ke-${i + 1}`, coa: normalizeCoa({ ...known, ...c, category: isBlank(c?.category) ? inheritedCategory(known, c?.name ?? known?.name) : c.category }) };
+      })
+        .filter(({ coa }) => coa.code && coa.name);
+      assertNoCodeClash(incoming, base.coaList);
+      incoming.forEach(({ coa }) => coaMap.set(coa.code, coa));
       base.coaList = Array.from(coaMap.values()).sort((a, b) => a.code - b.code);
     }
     if (Array.isArray(parsed.programs)) {
       const progMap = new Map(base.programs.map(p => [p.id, p]));
       parsed.programs.forEach(p => {
-        const normalized = normalizeProgram(p);
-        if (normalized.id && normalized.name) progMap.set(normalized.id, { ...(progMap.get(normalized.id) || {}), ...normalized });
+        const known = progMap.get(sanitizeSlug(p?.id, 50));
+        const normalized = normalizeProgram({ ...known, ...p });
+        if (!normalized.id || !normalized.name) return;
+        progMap.set(normalized.id, normalized);
+        if (!known || !isBlank(p.coaCode)) stated.add(normalized);
       });
       base.programs = Array.from(progMap.values());
     }
@@ -1065,12 +1244,11 @@ function buildConfigDraft(parsed, mode) {
       parsed.donors.forEach(d => {
         const normalized = normalizeDonor(d, base.settings.defaultBaselineCoa);
         if (normalized.name) {
-          const matchIdx = donors.findIndex(x => (normalized.phone && x.phone === normalized.phone) || x.name.toLowerCase() === normalized.name.toLowerCase());
-          if (matchIdx >= 0) {
-            donors[matchIdx] = { ...donors[matchIdx], ...normalized, id: donors[matchIdx].id };
-          } else {
-            donors.push(normalized);
-          }
+          const matchIdx = findSameDonor(donors, { ...normalized, id: sanitizeSlug(d?.id, 80) });
+          const merged = matchIdx >= 0 ? normalizeDonor({ ...donors[matchIdx], ...d, id: donors[matchIdx].id }, base.settings.defaultBaselineCoa) : normalized;
+          if (matchIdx >= 0) donors[matchIdx] = merged;
+          else donors.push(merged);
+          if (matchIdx < 0 || !isBlank(d.defaultProgramId) || !isBlank(d.defaultCoa)) stated.add(merged);
         }
       });
       base.donors = donors;
@@ -1088,11 +1266,12 @@ function buildConfigDraft(parsed, mode) {
       base.companyAliases = aliasList;
     }
   }
-  return normalizeMaster(base);
+  const warnings = mode === 'merge' ? parkOrphans(base, { previous: state.coaList, stated }) : [];
+  return { draft: normalizeMaster(base), warnings };
 }
 
 export function previewConfigImport(jsonStr, mode = 'replace') {
-  const draft = buildConfigDraft(parseConfigJson(jsonStr), mode);
+  const { draft, warnings } = buildConfigDraft(parseConfigJson(jsonStr), mode);
   const summarize = (currentItems, nextItems, keyOf) => {
     const currentMap = new Map(currentItems.map(item => [keyOf(item), JSON.stringify(item)]));
     const nextMap = new Map(nextItems.map(item => [keyOf(item), JSON.stringify(item)]));
@@ -1116,19 +1295,16 @@ export function previewConfigImport(jsonStr, mode = 'replace') {
       donors: summarize(state.donors, draft.donors, item => item.id),
       aliases: summarize(state.companyAliases, draft.companyAliases, item => item.toLocaleLowerCase('id-ID'))
     },
+    warnings,
     mode
   };
 }
 
 export function importConfigFromJson(jsonStr, mode = 'replace') {
-  const draft = buildConfigDraft(parseConfigJson(jsonStr), mode);
-  try {
-    storageAccessor.setItem(BACKUP_STORAGE_KEY, exportConfigToJson());
-  } catch (error) {
-    throw new Error(`Backup sebelum impor tidak dapat dibuat: ${error?.message || 'penyimpanan tidak tersedia'}`);
-  }
+  const { draft, warnings } = buildConfigDraft(parseConfigJson(jsonStr), mode);
+  saveBackup();
   commitMaster(draft);
-  return true;
+  return { warnings };
 }
 
 export function hasConfigBackup() {
@@ -1147,7 +1323,6 @@ export function restoreLastConfigBackup() {
     throw new Error(`Backup otomatis tidak dapat dibaca: ${error?.message || 'penyimpanan tidak tersedia'}`);
   }
   if (!raw) throw new Error('Belum ada backup otomatis yang dapat dipulihkan.');
-  const draft = buildConfigDraft(parseConfigJson(raw), 'replace');
-  commitMaster(draft);
+  commitMaster(parseConfigJson(raw), { repair: true });
   return true;
 }

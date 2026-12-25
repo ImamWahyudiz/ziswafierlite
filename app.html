@@ -467,9 +467,21 @@
                         </label>
                     </div>
                     <div class="backup-item">
-                        <div class="backup-label" data-i18n="backup.restore_lbl">Restore configuration from before the last JSON import</div>
+                        <div class="backup-label" data-i18n="backup.restore_lbl">Restore configuration from before the last import</div>
                         <button class="btn btn-ghost btn-sm" id="btn-restore-auto-backup" title="Restore Auto Backup" data-i18n-title="backup.restore_btn" disabled>
                             <i class="fa-solid fa-clock-rotate-left"></i> <span class="btn-text" data-i18n="backup.restore_btn">Restore Auto Backup</span>
+                        </button>
+                    </div>
+                    <div class="backup-item hidden" id="unreadable-config">
+                        <div class="backup-label text-rose" data-i18n="backup.unreadable_lbl">An earlier configuration could not be read, so defaults were loaded. A copy is kept here.</div>
+                        <button class="btn btn-ghost btn-sm" id="btn-download-unreadable" title="Download Copy" data-i18n-title="backup.unreadable_btn">
+                            <i class="fa-solid fa-download"></i> <span class="btn-text" data-i18n="backup.unreadable_btn">Download Copy</span>
+                        </button>
+                    </div>
+                    <div class="backup-item">
+                        <div class="backup-label" data-i18n="audit.lbl">Check accounts, programs and keywords for settings that cannot work</div>
+                        <button class="btn btn-ghost btn-sm" id="btn-check-config" title="Check Configuration" data-i18n-title="audit.btn">
+                            <i class="fa-solid fa-list-check"></i> <span class="btn-text" data-i18n="audit.btn">Check Configuration</span>
                         </button>
                     </div>
                     <div class="backup-item">
@@ -837,7 +849,7 @@
             <input type="hidden" id="coa-edit-idx">
             <div class="form-group">
                 <label data-i18n-html="coa.lbl_code">Account Code <span class="text-danger">*</span></label>
-                <input type="number" class="form-control" id="coa-code" placeholder="40201001" min="1000" max="999999999999" maxlength="12" required>
+                <input type="text" inputmode="decimal" class="form-control" id="coa-code" placeholder="40201001 / 4.1.01.001" maxlength="24" required>
             </div>
             <div class="form-group">
                 <label data-i18n-html="coa.lbl_name">Account Name <span class="text-danger">*</span></label>
@@ -907,7 +919,7 @@
                 </div>
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_tail">Amount Tail Code <span class="text-muted text-xs">(1–6 digits)</span></label>
+                <label data-i18n-html="prog.lbl_tail">Amount Tail Code <span class="text-muted text-xs">(3–6 digits)</span></label>
                 <input type="text" class="form-control" id="program-tail" placeholder="201" maxlength="10">
             </div>
             <div class="form-group">
@@ -1006,6 +1018,22 @@
                 <button class="btn btn-danger" id="btn-master-import-replace">
                     <i class="fa-solid fa-rotate"></i> <span data-i18n="modal.import_replace">Replace (Clear Old)</span>
                 </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Configuration check -->
+<div class="modal-overlay hidden" id="modal-config-check">
+    <div class="modal-card glass" style="max-width:680px">
+        <div class="modal-head">
+            <h2><i class="fa-solid fa-list-check text-accent"></i> <span data-i18n="audit.title">Configuration Check</span></h2>
+            <button class="modal-close" data-close="modal-config-check">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div id="config-check-body"></div>
+            <div class="modal-footer-actions">
+                <button class="btn btn-primary" data-close="modal-config-check" data-i18n="common.close">Close</button>
             </div>
         </div>
     </div>

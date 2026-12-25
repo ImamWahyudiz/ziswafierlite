@@ -166,10 +166,16 @@ Header kolom otomatis dikenali dari format perbankan:
 - **Partner / Pengirim**: `partner`, `pengirim`, `nama`
 
 ### 2. Master Data
-- **COA**: Kolom wajib `NO AKUN`, `NAMA AKUN`. Opsional: `KATEGORI`.
+- **COA**: Kolom wajib `NO AKUN`, `NAMA AKUN`. Opsional: `KATEGORI`. Kode akun berupa angka, boleh bertitik atau bergaris (`4.1.01.001`), tanpa huruf.
 - **Program**: Kolom wajib `ID`, `NAMA PROGRAM`. Opsional: `COA`, `KODE EKOR`, `KEYWORDS`, `DESKRIPSI`.
 - **Donatur**: Kolom wajib `NAMA`. Opsional: `NO HP`, `PROGRAM DEFAULT`.
 - **Alias**: Kolom wajib `ALIAS`.
+
+**Menyesuaikan dengan lembaga Anda**
+- Kategori bebas ditulis, tetapi akun zakat dan wakaf harus menyebut kata *zakat* atau *wakaf* di kategori atau nama akunnya (misalnya `Dana Zakat`, `Waqf`). Tabel COA menampilkan dana yang terbaca.
+- `KODE EKOR` minimal 3 angka. Format kolomnya sebagai teks di Excel agar nol di depan tidak hilang.
+- **Gabung** hanya mengubah isi yang ada di berkas; sel kosong mempertahankan nilai lama. **Timpa** mengarahkan program dan donatur lama yang kehilangan akunnya ke karantina, tidak pernah ke infak umum.
+- **Backup > Cek Konfigurasi** mendaftar akun, program, dan kata kunci yang tidak bisa bekerja.
 
 > 💡 Gunakan tombol **Template** pada tiap sub-tab Konfigurasi di dalam aplikasi untuk mengunduh contoh file Excel.
 
