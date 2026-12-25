@@ -1,4 +1,5 @@
-import { categoryGroup } from "../engine/evidence.js";
+import { needsReview } from "../view/funds.js";
+import { getMaster, getSystemCodes } from "./master_store.js";
 
 const MAX_ROWS = 10_000;
 const subscribers = new Set();
@@ -329,7 +330,8 @@ export function getFilteredSorted() {
 
   if (filterCategory !== 'ALL') {
     if (filterCategory === 'UNAUTHORIZED' || filterCategory === 'UNAUTHORIZED_FALLBACK') {
-      result = result.filter(r => r.matchedLayer === 'UNAUTHORIZED_FALLBACK');
+      const { unauth } = getSystemCodes(getMaster());
+      result = result.filter(r => needsReview(r, unauth));
     } else if (filterCategory === 'EXPENSE') {
       result = result.filter(r => r.isExpense || r.matchedLayer === 'EXPENSE');
     } else if (filterCategory === 'MANUAL_OVERRIDE') {
@@ -405,37 +407,4 @@ export function getStats() {
   const unauthorized = rows.filter(r => r.matchedLayer === 'UNAUTHORIZED_FALLBACK').length;
   const net = inflow - expense;
   return { inflow, expense, classified, unauthorized, net, total: rows.length };
-}
-
-export function getProgramTotals(programs) {
-  const map = {};
-  rows.forEach(r => {
-    if (r.isExpense || r.rawAmount <= 0 || r.matchedLayer === 'UNAUTHORIZED_FALLBACK') return;
-    const pid = r.assignedProgramId || '__none__';
-    if (!map[pid]) map[pid] = { id: pid, name: '', total: 0, count: 0 };
-    map[pid].total += r.rawAmount;
-    map[pid].count += 1;
-  });
-  programs.forEach(p => {
-    if (map[p.id]) map[p.id].name = p.name;
-  });
-  if (map['__none__']) map['__none__'].name = 'Tidak Terprogram';
-  return Object.values(map).sort((a, b) => b.total - a.total);
-}
-
-export function getCategoryTotals(coaList) {
-  const groupByCode = new Map((coaList || []).map(coa => [Number(coa.code), categoryGroup(coa)]));
-  const result = {};
-
-  rows.forEach(r => {
-    if (r.isExpense || r.rawAmount <= 0 || r.matchedLayer === 'UNAUTHORIZED_FALLBACK') return;
-    const label = groupByCode.get(Number(r.assignedCoa));
-    if (!label) return;
-    result[label] = (result[label] || 0) + r.rawAmount;
-  });
-
-  return Object.entries(result)
-    .map(([name, total]) => ({ name, total }))
-    .filter(g => g.total > 0)
-    .sort((a, b) => b.total - a.total);
 }

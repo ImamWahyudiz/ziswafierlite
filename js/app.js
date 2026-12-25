@@ -8,7 +8,8 @@ import {
 } from "./store/master_store.js";
 import { sanitizeInputText, sanitizeSlug, sanitizePhone, sanitizeCoaCode } from "./engine/sanitizer.js";
 import { classifyBatch, CLASSIFICATION_LAYERS } from "./engine/classifier.js";
-import { fundOfAccount, categoryGroup, isOtherAccount } from "./engine/evidence.js";
+import { isOtherAccount } from "./engine/evidence.js";
+import { fundStyles, moneyInByFund, largestPrograms, needsReview, REVIEW } from "./view/funds.js";
 import { auditMaster, CRITICAL_ISSUES } from "./engine/config_audit.js";
 import { learnFromCorrection, lookupLearned, clearLearned, getLearnedCount, remapLearnedAccount, forgetLearnedAccount } from "./store/learned_store.js";
 import { testAIConnection, clearAiCache, resolveAiModel } from "./engine/ai_matcher.js";
@@ -16,7 +17,7 @@ import { parseBankStatement, exportOdooExcel, exportOdooCsv } from "./services/e
 import {
   getRows, getRowCount, setRows, mergeRows, previewMergeRows, updateRow, bulkUpdateRows, bulkPatchRows, remapAccount, deleteRows, restoreRows, isSessionStoragePersistent,
   getFilteredSorted, getPagedRows, getStats, getFilter, setFilter, getSortState, setSort, getRowsByPeriod,
-  getPage, setPage, getProgramTotals, getCategoryTotals, MAX_SESSION_ROWS
+  getPage, setPage, MAX_SESSION_ROWS
 } from "./store/session_store.js";
 import { registerDicts, initLangToggle, onLangChange, t, getLang } from "./i18n/core.js";
 import { APP_DICT } from "./i18n/app_dict.js";
@@ -225,7 +226,9 @@ function restoreSavedScroll() {
 function navigateTo(page, keepScroll = false) {
   PAGES.forEach(p => {
     document.getElementById(`page-${p}`)?.classList.toggle('hidden', p !== page);
-    document.getElementById(`step-${p}`)?.classList.toggle('active', p === page);
+    const step = document.getElementById(`step-${p}`);
+    step?.classList.toggle('active', p === page);
+    if (p === page) step?.setAttribute('aria-current', 'page'); else step?.removeAttribute('aria-current');
   });
   const earlyStyle = document.getElementById('early-page-style');
   if (earlyStyle) earlyStyle.remove();
@@ -247,13 +250,16 @@ document.getElementById('stepper').addEventListener('click', e => {
 });
 
 document.getElementById('btn-goto-upload').addEventListener('click', () => navigateTo('upload'));
-document.getElementById('btn-goto-dashboard').addEventListener('click', () => navigateTo('dashboard'));
-document.getElementById('btn-upload-new').addEventListener('click', () => navigateTo('upload'));
+document.getElementById('btn-goto-dashboard').addEventListener('click', () => openDashboard('ALL'));
+document.getElementById('btn-review-now').addEventListener('click', () => openDashboard('UNAUTHORIZED'));
 document.getElementById('btn-upload-another').addEventListener('click', () => {
-  document.getElementById('upload-done').classList.add('hidden');
-  document.getElementById('dropzone').classList.remove('hidden');
-  document.getElementById('progress-section').classList.add('hidden');
+  resetUploadUI();
 });
+
+// A file input inside a label is not reachable by keyboard; the label is.
+document.querySelectorAll('label.btn').forEach(label => label.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); label.click(); }
+}));
 
 // ─── Tutorial buttons (per config tab) ─────────────────────────────────────────
 document.querySelectorAll('[data-tutorial]').forEach((btn) => {
@@ -274,7 +280,7 @@ document.getElementById('btn-theme-toggle').addEventListener('click', () => {
 });
 
 try {
-  const currentTheme = document.documentElement.getAttribute('data-theme') || safeStorageGet('ziswaf_theme', 'dark');
+  const currentTheme = document.documentElement.getAttribute('data-theme') || safeStorageGet('ziswaf_theme', 'light');
   applyTheme(currentTheme);
 } catch (e) {}
 
@@ -284,7 +290,10 @@ const SUBTABS = ['coa', 'program', 'donor', 'alias', 'ai', 'backup'];
 
 function switchSubtab(tab) {
   if (!SUBTABS.includes(tab)) tab = 'coa';
-  document.querySelectorAll('.subtab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.subtab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-current', String(b.dataset.tab === tab));
+  });
   document.querySelectorAll('.subtab-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${tab}`));
   try { localStorage.setItem('ziswaf_active_subtab', tab); } catch (e) {}
 }
@@ -413,28 +422,21 @@ function updateAliasSelectionUI() {
 // ─── COA ──────────────────────────────────────────────────────────────────────
 function renderCoaTable(m) {
   const sys = getSystemCodes(m);
-  const sysSet = new Set([sys.unauth, sys.umum, sys.expense]);
+  const roles = new Map([[sys.unauth, 'syscoa.unauth_title'], [sys.umum, 'syscoa.umum_title'], [sys.expense, 'syscoa.expense_title']]);
+  const funds = fundStyles(m.coaList);
   document.getElementById('tbody-coa').innerHTML = m.coaList.map((c, i) => {
-    const isSysMapped = sysSet.has(c.code);
-    let sysBadge = '';
-    if (c.code === sys.unauth) {
-      sysBadge = ` <span class="badge badge-unauthorized-fallback text-xs ms-1" title="${esc(t('syscoa.unauth_title'))}">${esc(t('syscoa.unauth_title').replace(/^1\.\s*/, ''))}</span>`;
-    } else if (c.code === sys.umum) {
-      sysBadge = ` <span class="badge badge-donatur-tetap text-xs ms-1" title="${esc(t('syscoa.umum_title'))}">Baseline</span>`;
-    } else if (c.code === sys.expense) {
-      sysBadge = ` <span class="badge badge-expense text-xs ms-1" title="${esc(t('syscoa.expense_title'))}">${esc(t('syscoa.expense_title').replace(/^3\.\s*/, ''))}</span>`;
-    }
+    const role = roles.get(c.code);
     const selectionKey = String(c.code);
-    const fund = fundOfAccount(c);
+    const fund = funds.get(Number(c.code));
     const isChecked = _selectedCoa.has(selectionKey);
     return `<tr>
       <td><input type="checkbox" class="coa-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(codeText(c))}" ${isChecked ? 'checked' : ''}></td>
-      <td><code>${esc(codeText(c))}</code></td>
-      <td>${esc(c.name)}${sysBadge}</td>
-      <td><span class="badge-cat">${esc(c.category || 'UMUM')}</span>${fund ? ` <span class="badge badge-ok text-xs" title="${esc(t('coa.fund_title'))}">${esc(t(`coa.fund_${fund}`))}</span>` : ''}</td>
-      <td>
-        <button class="btn-icon-sm" data-action="edit-coa" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-coa" data-idx="${i}" title="${esc(t('common.delete'))}"${isSysMapped ? ' disabled' : ''}><i class="fa-solid fa-trash"></i></button>
+      <td>${esc(codeText(c))}</td>
+      <td>${esc(c.name)}${role ? ` <span class="tag">${esc(t(role))}</span>` : ''}</td>
+      <td><span class="fund-label" title="${esc(fund.group || t('syscoa.expense_title'))}"><span class="fund-swatch ${c.code === sys.unauth ? 'fund-review' : fund.css}"></span>${esc(c.category || 'UMUM')}</span></td>
+      <td class="row-actions">
+        <button class="btn-icon-sm" data-action="edit-coa" data-idx="${i}" title="${esc(t('common.edit'))}" aria-label="${esc(t('common.edit'))} ${esc(c.name)}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-coa" data-idx="${i}" title="${esc(role ? t('coa.locked') : t('common.delete'))}" aria-label="${esc(t('common.delete'))} ${esc(c.name)}"${role ? ' disabled' : ''}><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
   }).join('') || `<tr><td colspan="5" class="empty-state">${esc(t('coa.empty'))}</td></tr>`;
@@ -556,7 +558,7 @@ function renderProgramTable(m) {
   document.getElementById('tbody-program').innerHTML = m.programs.map((p, i) => {
     const isChecked = _selectedPrograms.has(p.id);
     const hiddenCount = (p.hiddenKeywords || []).length;
-    const hiddenBadge = hiddenCount > 0 ? ' <span class="badge badge-ai text-xs" title="Varian AI (' + hiddenCount + ')">+' + hiddenCount + '</span>' : '';
+    const hiddenBadge = hiddenCount > 0 ? ' <span class="tag" title="' + esc(t('prog.more_variants', { count: hiddenCount })) + '">+' + hiddenCount + '</span>' : '';
     return `<tr>
       <td><input type="checkbox" class="program-row-checkbox" data-key="${esc(p.id)}" aria-label="Pilih program ${esc(p.name)}" ${isChecked ? 'checked' : ''}></td>
       <td><code>${esc(p.id)}</code></td>
@@ -564,9 +566,9 @@ function renderProgramTable(m) {
       <td><code>${esc(codeText(p.coaCode, m.coaList))}</code></td>
       <td><code>${esc(p.tailCode || '-')}</code></td>
       <td class="text-xs text-muted">${esc((p.keywords || []).slice(0, 3).join(', '))}${hiddenBadge}</td>
-      <td>
-        <button class="btn-icon-sm" data-action="edit-prog" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-prog" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
+      <td class="row-actions">
+        <button class="btn-icon-sm" data-action="edit-prog" data-idx="${i}" title="${esc(t('common.edit'))}" aria-label="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-prog" data-idx="${i}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
   }).join('') || `<tr><td colspan="7" class="empty-state">${esc(t('prog.empty'))}</td></tr>`;
@@ -698,7 +700,7 @@ document.getElementById('btn-analyze-keywords')?.addEventListener('click', async
   const originalHtml = btn ? btn.innerHTML : '';
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-accent"></i> <span class="btn-text">${esc(t('upload.processing'))}</span>`;
+    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${esc(t('upload.processing'))}</span>`;
   }
   showToast(t('prog.kw_analyzing'), 'info', 4000);
 
@@ -784,12 +786,12 @@ function showKeywordReviewModal(master, suggestions) {
   // Collisions
   if (suggestions.collisions && suggestions.collisions.length > 0) {
     html += '<div class="review-section">';
-    html += '<div class="review-section-title text-warning"><i class="fa-solid fa-triangle-exclamation"></i> Deteksi Kolisi Keyword (' + suggestions.collisions.length + ')</div>';
+    html += '<div class="review-section-title">' + esc(t('review.collisions', { count: suggestions.collisions.length })) + '</div>';
     for (const c of suggestions.collisions) {
-      html += '<div class="review-item collision">' +
+      html += '<div class="review-item">' +
         '<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">' +
           '<code>' + esc(c.keyword) + '</code>' +
-          '<span class="text-xs text-muted">di program: <b class="text-accent">' + esc((c.programs||[]).join(', ')) + '</b></span>' +
+          '<span class="text-xs text-muted">' + esc(t('review.in_program')) + ' <b>' + esc((c.programs||[]).join(', ')) + '</b></span>' +
         '</div>' +
         '<div class="text-muted text-xs">' + esc(c.suggestion || '') + '</div>' +
       '</div>';
@@ -800,13 +802,13 @@ function showKeywordReviewModal(master, suggestions) {
   // Missing
   if (suggestions.missing && suggestions.missing.length > 0) {
     html += '<div class="review-section">';
-    html += '<div class="review-section-title text-emerald"><i class="fa-solid fa-circle-plus"></i> Saran Keyword Baru (' + suggestions.missing.length + ')</div>';
+    html += '<div class="review-section-title">' + esc(t('review.missing', { count: suggestions.missing.length })) + '</div>';
     for (const m of suggestions.missing) {
       const prog = master.programs.find(p => p.id === m.program_id);
-      html += '<div class="review-item missing">' +
+      html += '<div class="review-item">' +
         '<div class="d-flex align-items-center gap-2 mb-1 flex-wrap">' +
           '<code>' + esc(m.suggested_keyword) + '</code>' +
-          '<span class="text-xs text-muted">untuk program: <b class="text-accent">' + esc(prog ? prog.name : m.program_id) + '</b></span>' +
+          '<span class="text-xs text-muted">' + esc(t('review.for_program')) + ' <b>' + esc(prog ? prog.name : m.program_id) + '</b></span>' +
         '</div>' +
         '<div class="text-muted text-xs">' + esc(m.reason || '') + '</div>' +
       '</div>';
@@ -817,16 +819,16 @@ function showKeywordReviewModal(master, suggestions) {
   // Variants
   if (suggestions.variants && suggestions.variants.length > 0) {
     html += '<div class="review-section">';
-    html += '<div class="review-section-title text-cyan"><i class="fa-solid fa-wand-magic-sparkles"></i> Saran Varian Typo & Sinonim (' + suggestions.variants.length + ')</div>';
+    html += '<div class="review-section-title">' + esc(t('review.variants', { count: suggestions.variants.length })) + '</div>';
     for (const v of suggestions.variants) {
       const prog = master.programs.find(p => p.id === v.program_id);
-      const variantTags = (v.variants||[]).map(x => '<span class="variant-badge">' + esc(x) + '</span>').join('');
-      html += '<div class="review-item variant">' +
+      const variantTags = (v.variants||[]).map(x => '<span class="tag">' + esc(x) + '</span>').join('');
+      html += '<div class="review-item">' +
         '<div class="mb-1">' +
-          '<b class="text-accent">' + esc(prog ? prog.name : v.program_id) + '</b>: <code>' + esc(v.keyword) + '</code>' +
+          '<b>' + esc(prog ? prog.name : v.program_id) + '</b>: <code>' + esc(v.keyword) + '</code>' +
         '</div>' +
         '<div class="variant-badge-list">' +
-          '<span class="variant-label">Varian:</span>' +
+          '<span class="variant-label">' + esc(t('review.variants_label')) + '</span>' +
           variantTags +
         '</div>' +
       '</div>';
@@ -837,10 +839,10 @@ function showKeywordReviewModal(master, suggestions) {
   // Hierarchy fixes
   if (suggestions.hierarchy_fixes && suggestions.hierarchy_fixes.length > 0) {
     html += '<div class="review-section">';
-    html += '<div class="review-section-title text-accent2"><i class="fa-solid fa-sitemap"></i> Rekomendasi Hierarki Program (' + suggestions.hierarchy_fixes.length + ')</div>';
+    html += '<div class="review-section-title">' + esc(t('review.hierarchy', { count: suggestions.hierarchy_fixes.length })) + '</div>';
     for (const h of suggestions.hierarchy_fixes) {
-      html += '<div class="review-item hierarchy">' +
-        '<div class="mb-1">Program <b class="text-accent">' + esc(h.program_id) + '</b>: keyword <code>' + esc(h.keyword) + '</code> — <b>' + esc(h.action) + '</b></div>' +
+      html += '<div class="review-item">' +
+        '<div class="mb-1">Program <b>' + esc(h.program_id) + '</b>: keyword <code>' + esc(h.keyword) + '</code> — <b>' + esc(h.action) + '</b></div>' +
         '<div class="text-muted text-xs">' + esc(h.reason || '') + '</div>' +
       '</div>';
     }
@@ -849,9 +851,8 @@ function showKeywordReviewModal(master, suggestions) {
   
   if (!html) {
     html = '<div class="text-center py-4 text-muted">' +
-      '<i class="fa-solid fa-circle-check text-emerald" style="font-size: 2.25rem; margin-bottom: 0.75rem; display: block;"></i>' +
-      '<span class="fw-semibold">Semua keyword program sudah optimal!</span>' +
-      '<p class="text-xs mt-1">Tidak ditemukan kolisi antar program maupun keyword yang terlewat.</p>' +
+      '<span class="fw-semibold">' + esc(t('review.none')) + '</span>' +
+      '<p class="text-xs mt-1">' + esc(t('review.none_sub')) + '</p>' +
     '</div>';
   }
   
@@ -869,9 +870,9 @@ function renderDonorTable(m) {
       <td>${esc(d.name)}</td>
       <td>${esc(d.phone || '-')}</td>
       <td class="text-xs">${esc(prog ? prog.name : 'Umum')}</td>
-      <td>
-        <button class="btn-icon-sm" data-action="edit-donor" data-idx="${i}" title="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
-        <button class="btn-icon-sm text-danger" data-action="del-donor" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
+      <td class="row-actions">
+        <button class="btn-icon-sm" data-action="edit-donor" data-idx="${i}" title="${esc(t('common.edit'))}" aria-label="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
+        <button class="btn-icon-sm text-danger" data-action="del-donor" data-idx="${i}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>
       </td>
     </tr>`;
   }).join('') || `<tr><td colspan="5" class="empty-state">${esc(t('donor.empty'))}</td></tr>`;
@@ -1007,7 +1008,7 @@ function renderAliasList(m) {
     <div class="alias-item">
       <input type="checkbox" class="alias-row-checkbox" data-key="${esc(selectionKey)}" aria-label="${esc(t('common.select_all'))} ${esc(a)}" ${isChecked ? 'checked' : ''}>
       <span>${esc(a)}</span>
-      <button class="btn-icon-sm text-danger ms-auto" data-action="del-alias" data-idx="${i}" title="${esc(t('common.delete'))}"><i class="fa-solid fa-xmark"></i></button>
+      <button class="btn-icon-sm text-danger" data-action="del-alias" data-idx="${i}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))} ${esc(a)}"><i class="fa-solid fa-xmark"></i></button>
     </div>`;
   }).join('') || `<div class="text-muted text-xs p-3">${esc(t('alias.empty'))}</div>`;
 
@@ -1081,11 +1082,11 @@ function renderAiSettings(m) {
     const model = resolveAiModel(s);
     const threshold = Number(s.confidenceThreshold ?? 0.8).toFixed(2);
     if (currentMode === 'OFF') {
-      summary.innerHTML = `<i class="fa-solid fa-circle-info text-muted"></i> <span>${t('ai.summary_off')}</span>`;
+      summary.innerHTML = t('ai.summary_off');
     } else if (ready) {
-      summary.innerHTML = `<i class="fa-solid fa-circle-check text-emerald"></i> <span>${t('ai.summary_ready', { provider: esc(currentMode), model: esc(model), threshold })}</span>`;
+      summary.innerHTML = t('ai.summary_ready', { provider: esc(currentMode), model: esc(model), threshold });
     } else {
-      summary.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-warning"></i> <span>${t('ai.summary_missing_key', { provider: esc(currentMode) })}</span>`;
+      summary.innerHTML = t('ai.summary_missing_key', { provider: esc(currentMode) });
     }
   }
   document.getElementById('ai-mode').value = currentMode;
@@ -1196,8 +1197,8 @@ function setupGenericDropdown(cfg) {
     hiddenInputId,
     getItems,
     currentValue,
-    placeholder = 'Pilih opsi...',
-    emptyText = 'Tidak ada data yang cocok',
+    placeholder = t('common.choose'),
+    emptyText = t('common.no_match'),
     onSelect
   } = cfg;
 
@@ -1253,7 +1254,7 @@ function setupGenericDropdown(cfg) {
     listEl.innerHTML = filtered.map(it => {
       const isSelected = String(it.value) === String(currentVal);
       return `<div class="coa-dropdown-item ${isSelected ? 'selected' : ''}" role="option" tabindex="-1" aria-selected="${isSelected}" data-value="${esc(it.value)}">
-        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0%; min-width: 0;">${esc(it.label)}</span>
+        <span class="item-label">${esc(it.label)}</span>
         ${it.badge ? `<span class="coa-dropdown-badge">${esc(it.badge)}</span>` : ''}
       </div>`;
     }).join('');
@@ -1405,8 +1406,8 @@ function initOrUpdateSysCoaDropdown(key, currentCode, defaultName, coaList) {
     textId: `text-sys-coa-${key}`,
     hiddenInputId: `sys-coa-${key}-code`,
     currentValue: currentCode,
-    placeholder: 'Pilih Akun COA...',
-    emptyText: 'Tidak ada akun COA yang cocok',
+    placeholder: t('syscoa.select_ph'),
+    emptyText: t('common.no_matching_coa'),
     getItems: () => coaList.map(c => ({ value: c.code, label: c.name, badge: codeText(c) })),
     onSelect: (code, item) => {
       if (nameInput && item) nameInput.value = item.label;
@@ -1610,7 +1611,7 @@ function executePendingMasterImport(mode) {
       reportImport(res.message, res.warnings, res.errors.length > 0);
     }
   } catch (err) {
-    showToast('Gagal impor: ' + err.message, 'error');
+    showToast(t('common.import_failed', { msg: err.message }), 'error');
   }
 }
 
@@ -1622,7 +1623,7 @@ function openConfigCheck(notes, issues) {
   const critical = issues.filter(issue => CRITICAL_ISSUES.has(issue.type)).length;
   document.getElementById('config-check-body').innerHTML = notes.map(note => `<p>${esc(note)}</p>`).join('')
     + `<p class="fw-semibold">${esc(issues.length ? t('audit.summary', { critical, other: issues.length - critical }) : t('audit.clean'))}</p>`
-    + `<ul style="max-height:50vh;overflow:auto;padding-left:1.2rem">${sorted.map(issue => row(`${t(`audit.${issue.type}`)}: ${issue.item}${issue.value && issue.value !== issue.item ? ` (${issue.value})` : ''}`, issue.detail, CRITICAL_ISSUES.has(issue.type))).join('')}</ul>`;
+    + `<ul class="issue-list">${sorted.map(issue => row(`${t(`audit.${issue.type}`)}: ${issue.item}${issue.value && issue.value !== issue.item ? ` (${issue.value})` : ''}`, issue.detail, CRITICAL_ISSUES.has(issue.type))).join('')}</ul>`;
   openModal('modal-config-check');
 }
 
@@ -1661,7 +1662,7 @@ function handleMasterFileSelect(file, targetEntity = null) {
       const wb = globalThis.XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
       initiateMasterImport('excel', wb, file.name, targetEntity);
     } catch (err) {
-      showToast('Gagal membaca berkas Excel/CSV: ' + err.message, 'error');
+      showToast(t('common.read_failed', { msg: err.message }), 'error');
     }
   };
   reader.readAsArrayBuffer(file);
@@ -1682,7 +1683,7 @@ document.getElementById('input-import-json')?.addEventListener('change', async e
     JSON.parse(text); // validate basic json
     initiateMasterImport('json', text, file.name);
   } catch (err) {
-    showToast('Gagal membaca berkas JSON: ' + err.message, 'error');
+    showToast(t('common.read_failed', { msg: err.message }), 'error');
   }
   e.target.value = '';
 });
@@ -1713,7 +1714,6 @@ function setupDropzone() {
 async function handleFileSelected(file) {
   if (getRowCount() > 0) {
     try {
-      showToast(t('sys.checking_file', { name: file.name }), 'info');
       const parsed = await parseBankStatement(new Uint8Array(await file.arrayBuffer()), file.name);
       if (!parsed?.length) throw new Error(t('upload.no_data'));
       if (parsed.length > MAX_SESSION_ROWS) throw new Error(t('upload.too_many_rows', { max: MAX_SESSION_ROWS.toLocaleString(), count: parsed.length }));
@@ -1790,6 +1790,7 @@ async function processFile(file, merge, preparedRows = null) {
   dz.classList.add('hidden');
   ps.classList.remove('hidden');
   pd.classList.add('hidden');
+  document.getElementById('upload-expects').classList.add('hidden');
 
   const fill = document.getElementById('progress-fill');
   const label = document.getElementById('progress-label');
@@ -1833,7 +1834,10 @@ async function processFile(file, merge, preparedRows = null) {
       const el1 = document.getElementById(`lc-${k}`);
       const el2 = document.getElementById(`done-lc-${k}`);
       if (el1) el1.textContent = finalCounts[k];
-      if (el2) el2.textContent = finalCounts[k];
+      if (el2) {
+        el2.textContent = finalCounts[k];
+        el2.parentElement.hidden = finalCounts[k] === 0;
+      }
     });
 
     let added = classified.length;
@@ -1855,12 +1859,13 @@ async function processFile(file, merge, preparedRows = null) {
         ? t('upload.toast_done_merge', { added, total: getRowCount() })
         : t('upload.toast_done_replace', { count: classified.length });
 
-    showToast(
-      merge
-        ? t('upload.toast_done_merge', { added, total: getRowCount() })
-        : t('upload.toast_done_replace', { count: classified.length }),
-      'success'
-    );
+    const { unauth } = getSystemCodes(master);
+    const open = getRows().filter(row => needsReview(row, unauth)).length;
+    document.getElementById('done-review').textContent = open ? reviewText('review_title', open) : t('dash.review_none');
+    const btnReview = document.getElementById('btn-review-now');
+    btnReview.textContent = reviewText('review_btn', open);
+    btnReview.classList.toggle('hidden', !open);
+    document.getElementById('btn-goto-dashboard').classList.toggle('btn-primary', !open);
 
   } catch (err) {
     showToast(err.message, 'error');
@@ -1869,6 +1874,7 @@ async function processFile(file, merge, preparedRows = null) {
 }
 
 function resetUploadUI() {
+  document.getElementById('upload-expects').classList.remove('hidden');
   document.getElementById('dropzone').classList.remove('hidden');
   document.getElementById('progress-section').classList.add('hidden');
   document.getElementById('upload-done').classList.add('hidden');
@@ -1878,8 +1884,6 @@ function resetUploadUI() {
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
-let _chartTop5 = null;
-let _chartCat = null;
 let _periodFilter = 'ALL';
 let _dateFrom = null, _dateTo = null;
 
@@ -1931,16 +1935,16 @@ function setupReportCategoryDropdown(currentVal = 'ALL') {
       const sys = getSystemCodes(getMaster());
       return [
       { value: 'ALL', label: t('filter.all_cat') },
-      { value: 'UNAUTHORIZED', label: 'Unauthorized', badge: String(sys.unauth) },
-      { value: 'KEYWORD', label: t('layer.KEYWORD'), badge: t('layer.KEYWORD') },
-      { value: 'DONATUR_TETAP', label: t('layer.DONATUR_TETAP'), badge: t('layer.DONATUR_TETAP') },
-      { value: 'CAMPAIGN_TAIL', label: t('layer.CAMPAIGN_TAIL'), badge: t('layer.CAMPAIGN_TAIL') },
+      { value: 'UNAUTHORIZED', label: t('layer.UNAUTHORIZED_FALLBACK'), badge: String(sys.unauth) },
+      { value: 'KEYWORD', label: t('layer.KEYWORD') },
+      { value: 'DONATUR_TETAP', label: t('layer.DONATUR_TETAP') },
+      { value: 'CAMPAIGN_TAIL', label: t('layer.CAMPAIGN_TAIL') },
       { value: 'EXPENSE', label: t('layer.EXPENSE'), badge: String(sys.expense) },
-      { value: 'ORG_ALIAS', label: t('layer.ORG_ALIAS'), badge: t('layer.ORG_ALIAS') },
-      { value: 'DONASI_UMUM', label: t('layer.DONASI_UMUM'), badge: t('layer.DONASI_UMUM') },
-      { value: 'LEARNED', label: t('layer.LEARNED'), badge: t('layer.LEARNED') },
-      { value: 'AI_SEMANTIC', label: t('layer.AI_SEMANTIC'), badge: 'AI' },
-      { value: 'MANUAL_OVERRIDE', label: t('layer.MANUAL_OVERRIDE'), badge: 'Manual' }
+      { value: 'ORG_ALIAS', label: t('layer.ORG_ALIAS') },
+      { value: 'DONASI_UMUM', label: t('layer.DONASI_UMUM') },
+      { value: 'LEARNED', label: t('layer.LEARNED') },
+      { value: 'AI_SEMANTIC', label: t('layer.AI_SEMANTIC') },
+      { value: 'MANUAL_OVERRIDE', label: t('layer.MANUAL_OVERRIDE') }
     ];
     },
     onSelect: (val) => {
@@ -2018,7 +2022,7 @@ function setupSearchScopeControl(initialScope = 'ALL') {
         if (searchInput && searchInput.value) {
           const { total } = getPagedRows();
           if (countEl) {
-            countEl.textContent = `${total} hasil`;
+            countEl.textContent = t('filter.results', { count: total });
             countEl.classList.remove('hidden');
           }
         }
@@ -2041,7 +2045,7 @@ function setupSearchScopeControl(initialScope = 'ALL') {
       if (countEl) {
         if (val) {
           const { total } = getPagedRows();
-          countEl.textContent = `${total} hasil`;
+          countEl.textContent = t('filter.results', { count: total });
           countEl.classList.remove('hidden');
         } else {
           countEl.textContent = '';
@@ -2095,7 +2099,7 @@ document.getElementById('report-search-input').addEventListener('input', e => {
       const countEl = document.getElementById('search-result-count');
       if (countEl) {
         if (val) {
-          countEl.textContent = `${total} hasil`;
+          countEl.textContent = t('filter.results', { count: total });
           countEl.classList.remove('hidden');
         } else {
           countEl.textContent = '';
@@ -2106,14 +2110,38 @@ document.getElementById('report-search-input').addEventListener('input', e => {
   }, 250);
 });
 
-document.getElementById('card-stat-unauthorized')?.addEventListener('click', () => {
-  const currentVal = document.getElementById('report-category-select')?.value;
-  const next = currentVal === 'UNAUTHORIZED' ? 'ALL' : 'UNAUTHORIZED';
-  setupReportCategoryDropdown(next);
+/** The same count reads differently for one row. */
+const reviewText = (key, count) => t(`dash.${key}${count === 1 ? '_one' : ''}`, { count: count.toLocaleString('id-ID') });
+
+function setReviewFilter(category, patch = {}) {
+  setupReportCategoryDropdown(category);
   _selectedIds.clear();
   _isGlobalSelected = false;
-  preserveScroll(() => {
-    setFilter({ filterCategory: next });
+  setFilter({ filterCategory: category, ...patch });
+}
+
+/** Opens the dashboard on every row, or only on those to review, without filters left from before. */
+function openDashboard(category) {
+  setupReportPeriodDropdown('ALL');
+  document.getElementById('custom-date-row').classList.add('hidden');
+  const search = document.getElementById('report-search-input');
+  search.value = '';
+  document.getElementById('search-result-count').classList.add('hidden');
+  document.getElementById('btn-clear-search').classList.add('hidden');
+  setReviewFilter(category, { searchTerm: '', periodFilter: 'ALL', dateFrom: null, dateTo: null });
+  navigateTo('dashboard');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+document.getElementById('btn-review-toggle').addEventListener('click', e => {
+  if (e.currentTarget.dataset.next === 'EXPORT') {
+    document.getElementById('btn-export-xlsx').click();
+    return;
+  }
+  setReviewFilter(e.currentTarget.dataset.next);
+  requestAnimationFrame(() => {
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('transactions-card').scrollIntoView({ block: 'start', behavior: calm ? 'instant' : 'smooth' });
   });
 });
 
@@ -2136,194 +2164,55 @@ function renderDashboard() {
   const inflow = periodRows.filter(r => !r.isExpense && r.rawAmount > 0).reduce((s, r) => s + r.rawAmount, 0);
   const expense = periodRows.filter(r => r.isExpense || r.rawAmount < 0).reduce((s, r) => s + Math.abs(r.rawAmount), 0);
   const net = inflow - expense;
-  const classified = periodRows.filter(r => r.matchedLayer !== 'UNAUTHORIZED_FALLBACK').length;
-  const sys = getSystemCodes(getMaster());
-  const unauthorized = periodRows.filter(r => r.matchedLayer === 'UNAUTHORIZED_FALLBACK' || r.assignedCoa === sys.unauth).length;
+  const master = getMaster();
+  const sys = getSystemCodes(master);
+  const open = periodRows.filter(r => needsReview(r, sys.unauth)).length;
+  const total = periodRows.length;
 
   document.getElementById('stat-inflow').textContent = fmtRp(inflow);
   document.getElementById('stat-expense').textContent = fmtRp(expense);
+  document.getElementById('stat-net').textContent = fmtRp(net);
 
-  const netEl = document.getElementById('stat-net');
-  netEl.textContent = fmtRp(net);
-  netEl.className = 'stat-value' + (net >= 0 ? ' text-emerald' : ' text-rose');
+  const isReviewing = getFilter().filterCategory === 'UNAUTHORIZED';
+  document.getElementById('review-title').textContent = open ? reviewText('review_title', open) : t('dash.review_none');
+  document.getElementById('review-subtitle').textContent = t(open ? 'dash.review_sub' : 'dash.review_none_sub',
+    { done: (total - open).toLocaleString('id-ID'), total: total.toLocaleString('id-ID') });
+  const toggle = document.getElementById('btn-review-toggle');
+  toggle.dataset.next = isReviewing ? 'ALL' : open ? 'UNAUTHORIZED' : 'EXPORT';
+  toggle.textContent = isReviewing ? t('dash.show_all') : open ? reviewText('review_btn', open) : t('filter.export_xlsx');
+  toggle.classList.toggle('btn-primary', !isReviewing);
+  document.getElementById('btn-rescan-unauthorized').classList.toggle('hidden', !isReviewing || !open);
 
-  document.getElementById('stat-classified').textContent = classified.toLocaleString('id-ID');
-  document.getElementById('stat-unauthorized').textContent = unauthorized.toLocaleString('id-ID');
-
-  const filter = getFilter();
-  const isUnauthorized = filter.filterCategory === 'UNAUTHORIZED';
-  const btnRescanToolbar = document.getElementById('btn-rescan-unauthorized');
-  if (btnRescanToolbar) {
-    btnRescanToolbar.classList.toggle('hidden', !isUnauthorized);
-  }
-
-  renderCharts(periodRows);
+  renderSummary(periodRows, master, sys);
   renderTable();
-  updateFooterBar(periodRows);
   requestAnimationFrame(() => {
     window.scrollTo({ top: currentY, behavior: 'instant' });
   });
 }
 
-function updateFooterBar(filtered) {
-  const inflow = filtered.filter(r => !r.isExpense && r.rawAmount > 0).reduce((s, r) => s + r.rawAmount, 0);
-  const expense = filtered.filter(r => r.isExpense || r.rawAmount < 0).reduce((s, r) => s + Math.abs(r.rawAmount), 0);
-  document.getElementById('report-total-inflow').textContent = fmtRp(inflow);
-  document.getElementById('report-total-outflow').textContent = fmtRp(expense);
-  document.getElementById('report-total-rows').textContent = t('table.rows_count', { count: filtered.length.toLocaleString() });
-}
+// ─── MONEY SUMMARY ────────────────────────────────────────────────────────────
 
-// ─── CHARTS ───────────────────────────────────────────────────────────────────
+function renderSummary(rows, master, sys) {
+  const funds = moneyInByFund(rows, master.coaList, sys.unauth);
+  const total = funds.reduce((sum, fund) => sum + fund.total, 0);
+  const name = fund => fund.group === REVIEW ? t('layer.UNAUTHORIZED_FALLBACK') : fund.group;
+  const share = fund => `${(fund.total / total * 100).toLocaleString(getLang() === 'id' ? 'id-ID' : 'en-US', { maximumFractionDigits: 1 })}%`;
+  const describe = fund => `${name(fund)}: ${fmtRp(fund.total)} (${share(fund)})`;
+  const empty = `<li class="text-muted">${esc(t('chart.no_data'))}</li>`;
 
-const CHART_COLORS = ['#38bdf8','#34d399','#a78bfa','#fbbf24','#f87171','#2dd4bf','#fb923c','#e879f9'];
+  const band = document.getElementById('fund-band');
+  band.classList.toggle('hidden', !funds.length);
+  band.setAttribute('aria-label', funds.map(describe).join('; '));
+  band.innerHTML = funds.map(fund => `<span class="${fund.css}" style="flex-grow:${fund.total}" data-tooltip="${esc(describe(fund))}"></span>`).join('');
+  document.getElementById('fund-list').innerHTML = funds.map(fund => `<li>
+      <span class="fund-swatch ${fund.css}"></span><span>${esc(name(fund))}</span><span>${fmtRp(fund.total)}</span><span class="share">${share(fund)}</span>
+    </li>`).join('') || empty;
 
-function renderCharts(filtered) {
-  const master = getMaster();
-  const sys = getSystemCodes(master);
-  renderTop5Chart(filtered, master);
-  renderCatChart(filtered, sys);
-}
-
-function renderTop5Chart(filtered, master) {
-  const progMap = {};
-  filtered.forEach(r => {
-    if (r.isExpense || r.rawAmount <= 0) return;
-    const pid = r.assignedProgramId || '__none__';
-    if (!progMap[pid]) progMap[pid] = { name: '', total: 0, count: 0 };
-    progMap[pid].total += r.rawAmount;
-    progMap[pid].count += 1;
-  });
-  master.programs.forEach(p => { if (progMap[p.id]) progMap[p.id].name = p.name; });
-  if (progMap['__none__']) progMap['__none__'].name = getLang() === 'id' ? 'Tidak Terprogram' : 'Unassigned';
-
-  const top5 = Object.values(progMap).sort((a, b) => b.total - a.total).slice(0, 5);
-
-  const legendEl = document.getElementById('top5-legend');
-  legendEl.innerHTML = top5.map((p, i) => `
-    <div class="legend-item">
-      <span class="legend-dot" style="background:${CHART_COLORS[i]}"></span>
-      <span class="legend-name" title="${esc(p.name)}">${esc(p.name.length > 22 ? p.name.slice(0, 22) + '…' : p.name)}</span>
-      <span class="legend-val">${fmtRp(p.total)}</span>
-    </div>`).join('') || `<div class="text-muted text-xs">${esc(t('chart.no_data'))}</div>`;
-
-  const canvas = document.getElementById('chart-top5');
-  if (!top5.length) {
-    if (_chartTop5) { _chartTop5.destroy(); _chartTop5 = null; }
-    return;
-  }
-  if (typeof globalThis.Chart !== 'function') {
-    canvas.classList.add('hidden');
-    legendEl.insertAdjacentHTML('beforeend', `<div class="text-muted text-xs mt-2">${esc(t('chart.no_visual'))}</div>`);
-    return;
-  }
-  canvas.classList.remove('hidden');
-
-  const isNarrow = (canvas.parentElement?.clientWidth && canvas.parentElement.clientWidth > 0)
-    ? canvas.parentElement.clientWidth < 450
-    : window.innerWidth < 640;
-
-  if (_chartTop5) {
-    _chartTop5.data.labels = top5.map(p => p.name.length > 10 ? p.name.slice(0, 10) + '…' : p.name);
-    _chartTop5.data.datasets[0].data = top5.map(p => p.total);
-    _chartTop5.data.datasets[0].backgroundColor = CHART_COLORS.slice(0, top5.length);
-    _chartTop5.options.scales.x.ticks.display = !isNarrow;
-    _chartTop5.update('none');
-  } else {
-    _chartTop5 = new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels: top5.map(p => p.name.length > 10 ? p.name.slice(0, 10) + '…' : p.name),
-        datasets: [{ data: top5.map(p => p.total), backgroundColor: CHART_COLORS.slice(0, top5.length), borderRadius: 6, borderSkipped: false }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, indexAxis: 'x',
-        onResize: (chart, size) => {
-          const shouldHide = size.width < 450;
-          if (chart.options.scales.x.ticks.display === shouldHide) {
-            chart.options.scales.x.ticks.display = !shouldHide;
-            chart.update('none');
-          }
-        },
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              title: items => top5[items[0]?.dataIndex]?.name || '',
-              label: ctx => fmtRp(ctx.raw) + '  (' + top5[ctx.dataIndex].count + ' trx)'
-            }
-          }
-        },
-        scales: {
-          y: { ticks: { callback: v => 'Rp ' + (v >= 1e9 ? (v/1e9).toFixed(1)+'M' : v >= 1e6 ? (v/1e6).toFixed(0)+'jt' : v.toLocaleString('id-ID')), color: '#8b99b0', font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
-          x: {
-            ticks: {
-              display: !isNarrow,
-              color: '#8b99b0',
-              font: { size: 9.5 },
-              maxRotation: 0,
-              autoSkip: true
-            },
-            grid: { display: false }
-          }
-        }
-      }
-    });
-  }
-}
-
-function renderCatChart(filtered) {
-  const groupByCode = new Map(getMaster().coaList.map(coa => [Number(coa.code), categoryGroup(coa)]));
-  const totals = {};
-  filtered.forEach(r => {
-    if (r.isExpense || r.rawAmount <= 0) return;
-    const label = groupByCode.get(Number(r.assignedCoa));
-    if (!label) return;
-    totals[label] = (totals[label] || 0) + r.rawAmount;
-  });
-  const items = Object.entries(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
-  const grandTotal = items.reduce((s, [, v]) => s + v, 0);
-
-  const catLegend = document.getElementById('cat-legend');
-  catLegend.innerHTML = items.map(([name, val], i) => `
-    <div class="legend-item">
-      <span class="legend-dot" style="background:${CHART_COLORS[i]}"></span>
-      <span class="legend-name">${esc(name)}</span>
-      <span class="legend-val">${grandTotal ? (val / grandTotal * 100).toFixed(1) + '%' : '0%'}</span>
-    </div>`).join('') || `<div class="text-muted text-xs">${esc(t('chart.no_data'))}</div>`;
-
-  const canvas = document.getElementById('chart-cat');
-  if (!items.length) {
-    if (_chartCat) { _chartCat.destroy(); _chartCat = null; }
-    return;
-  }
-  if (typeof globalThis.Chart !== 'function') {
-    canvas.classList.add('hidden');
-    catLegend.insertAdjacentHTML('beforeend', `<div class="text-muted text-xs mt-2">${esc(t('chart.no_visual'))}</div>`);
-    return;
-  }
-  canvas.classList.remove('hidden');
-
-  if (_chartCat) {
-    _chartCat.data.labels = items.map(([n]) => n);
-    _chartCat.data.datasets[0].data = items.map(([, v]) => v);
-    _chartCat.data.datasets[0].backgroundColor = CHART_COLORS.slice(0, items.length);
-    _chartCat.update('none');
-  } else {
-    _chartCat = new Chart(canvas, {
-      type: 'doughnut',
-      data: {
-        labels: items.map(([n]) => n),
-        datasets: [{ data: items.map(([, v]) => v), backgroundColor: CHART_COLORS.slice(0, items.length), borderWidth: 2, borderColor: 'transparent', hoverOffset: 6 }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false, cutout: '62%',
-        plugins: {
-          legend: { display: false },
-          tooltip: { callbacks: { label: ctx => fmtRp(ctx.raw) + (grandTotal ? ' (' + (ctx.raw / grandTotal * 100).toFixed(1) + '%)' : '') } }
-        }
-      }
-    });
-  }
+  const programs = largestPrograms(rows, master.programs, master.coaList, sys.unauth);
+  document.getElementById('program-list').innerHTML = programs.map(program => `<li>
+      <div class="program-line"><span title="${esc(program.name)}">${esc(program.name)}</span><span>${fmtRp(program.total)}</span></div>
+      <div class="program-bar ${program.css}" style="width:${(program.total / programs[0].total * 100).toFixed(1)}%"></div>
+    </li>`).join('') || empty;
 }
 
 // ─── TABLE ────────────────────────────────────────────────────────────────────
@@ -2365,96 +2254,47 @@ function renderTable() {
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${esc(total === 0 && getRowCount() === 0 ? t('table.empty') : t('table.empty_filtered'))}</td></tr>`;
   } else {
-    const coaOptions = master.coaList.map(c => `<option value="${c.code}">${esc(codeText(c))} - ${esc(c.name)}</option>`).join('');
+    const sys = getSystemCodes(master);
+    const funds = fundStyles(master.coaList);
+    const isCompact = _tableMode === 'compact';
     tbody.innerHTML = rows.map((row, i) => {
-      const rowNum = start + i;
-      const donor = master.donors.find(d => d.id === row.matchedDonorId);
-      const phone = donor?.phone || '';
       const prog = master.programs.find(p => p.id === row.assignedProgramId);
-      const label = row.cleanedLabel || row.rawLabel || '-';
-      const isAi = row.matchedLayer === 'AI_SEMANTIC';
-      const layerBadge = isAi
-        ? `<span class="badge badge-ai-semantic"><i class="fa-solid fa-wand-magic-sparkles"></i> AI</span>`
-        : `<span class="badge badge-${(row.matchedLayer || '').toLowerCase().replace(/_/g, '-')}">${esc(getLayerLabel(row.matchedLayer))}</span>`;
-      
-      const sys = getSystemCodes(master);
-      const statusBadge = row.matchedLayer === 'UNAUTHORIZED_FALLBACK' || row.assignedCoa === sys.unauth
-        ? '<span class="badge badge-unauthorized">Unauthorized</span>'
-        : row.matchedLayer === 'MANUAL_OVERRIDE'
-          ? '<span class="badge badge-manual">Manual</span>'
-          : row.assignedCoa === sys.expense
-            ? '<span class="badge badge-expense">Beban</span>'
-            : '<span class="badge badge-ok">OK</span>';
-
-      const isCompact = _tableMode === 'compact';
-      const coaTooltip = `No. Akun: ${codeText(row.assignedCoa, master.coaList) || '-'}\nNama Akun: ${row.assignedCoaName || '-'}\nProgram: ${prog?.name || '-'}`;
-      const aiEvidence = ['ai', 'ai_rejected'].includes(row.evidence?.type) ? row.evidence.value : null;
-      const aiDetails = aiEvidence
-        ? `\nProvider AI: ${aiEvidence.provider || '-'}\nModel AI: ${aiEvidence.model || '-'}\nStatus AI: ${aiEvidence.status || '-'}`
-        : '';
-      const rationaleTooltip = t('table.tooltip_layer', {
-        layer: row.matchedLayer || 'MANUAL',
-        conf: row.confidence != null ? (row.confidence * 100).toFixed(0) + '%' : '-',
-        reason: row.reasoning || '-',
-        details: aiDetails
-      });
-      const labelTooltip = `Keterangan: ${row.rawLabel || '-'}\nPengirim: ${row.extractedSenderName || '-'}`;
-      const reasonDisplay = row.reasoning || (row.matchedLayer === 'UNAUTHORIZED_FALLBACK' ? 'Tidak cocok kriteria (Unauthorized)' : '-');
-      const senderClean = (row.extractedSenderName || '').trim();
-      const labelClean = (label || '').trim();
-      const showSender = senderClean && 
-        senderClean.toLowerCase() !== labelClean.toLowerCase() && 
-        !labelClean.toLowerCase().includes(senderClean.toLowerCase());
-
+      const isReview = needsReview(row, sys.unauth);
+      const isOut = row.isExpense || row.rawAmount < 0;
+      const accountName = row.assignedCoaName || master.coaList.find(c => c.code === row.assignedCoa)?.name || '';
       const rawText = (row.rawLabel || row.cleanedLabel || '-').trim();
+      const reason = row.reasoning || '-';
+      const aiEvidence = ['ai', 'ai_rejected'].includes(row.evidence?.type) ? row.evidence.value : null;
+      const rationaleTooltip = t('table.tooltip_layer', {
+        layer: getLayerLabel(row.matchedLayer),
+        conf: row.confidence != null ? (row.confidence * 100).toFixed(0) + '%' : '-',
+        reason,
+        details: aiEvidence ? `\nProvider AI: ${aiEvidence.provider || '-'}\nModel AI: ${aiEvidence.model || '-'}\nStatus AI: ${aiEvidence.status || '-'}` : ''
+      });
+      const swatch = isReview ? 'fund-review' : funds.get(Number(row.assignedCoa))?.css || 'fund-other';
+      const confidence = row.matchedLayer === 'AI_SEMANTIC' && row.confidence != null ? ` ${(row.confidence * 100).toFixed(0)}%` : '';
+      const layer = isReview ? t('layer.UNAUTHORIZED_FALLBACK') : getLayerLabel(row.matchedLayer) + confidence;
 
-      if (isCompact) {
-        return `<tr class="${_selectedIds.has(row.id) ? 'row-selected' : ''}">
-          <td><input type="checkbox" class="row-checkbox" data-id="${esc(row.id)}" ${_selectedIds.has(row.id) ? 'checked' : ''}></td>
-          <td class="text-xs text-muted">${rowNum}</td>
-          <td class="text-xs nowrap">${esc(row.transactionDate || '-')}</td>
-          <td class="nowrap fw-semibold ${row.isExpense || row.rawAmount < 0 ? 'text-rose' : 'text-emerald'}">${fmtRp(row.rawAmount)}</td>
-          <td class="text-xs cell-keterangan" data-tooltip="${esc(rawText)}">
-            <div class="keterangan-text">${esc(rawText)}</div>
-          </td>
-          <td data-tooltip="${esc(coaTooltip)}">
-            <button type="button" class="coa-table-btn" data-id="${esc(row.id)}" data-coa="${row.assignedCoa}" title="Klik untuk ubah alokasi COA">
-              <span class="coa-dropdown-badge">${esc(codeText(row.assignedCoa, master.coaList))}</span>
-              <span class="coa-table-name">${esc(row.assignedCoaName || master.coaList.find(c => c.code === row.assignedCoa)?.name || '')}</span>
+      return `<tr class="${_selectedIds.has(row.id) ? 'row-selected' : ''}">
+          <td><input type="checkbox" class="row-checkbox" data-id="${esc(row.id)}" aria-label="${esc(rawText)}" ${_selectedIds.has(row.id) ? 'checked' : ''}></td>
+          <td class="num text-muted">${start + i}</td>
+          <td class="nowrap">${esc(row.transactionDate || '-')}</td>
+          <td>${esc(rawText)}</td>
+          <td class="num ${isOut ? 'cell-out' : ''}">${fmtRp(isOut ? -Math.abs(row.rawAmount) : row.rawAmount)}</td>
+          <td data-tooltip="${esc(`${codeText(row.assignedCoa, master.coaList)} ${accountName}${prog ? `\nProgram: ${prog.name}` : ''}`)}">
+            <button type="button" class="coa-table-btn" data-id="${esc(row.id)}" data-coa="${row.assignedCoa}" aria-label="${esc(t('table.change_account'))}: ${esc(accountName)}">
+              <span class="fund-swatch ${swatch}"></span>
+              ${isReview ? `<span class="coa-table-name">${esc(t('syscoa.select_ph'))}</span>` : `<span class="coa-dropdown-badge">${esc(codeText(row.assignedCoa, master.coaList))}</span>
+              <span class="coa-table-name">${esc(accountName)}</span>`}
               <i class="fa-solid fa-chevron-down coa-chevron"></i>
             </button>
+            ${!isCompact && prog ? `<div class="cell-program">${esc(prog.name)}</div>` : ''}
           </td>
-          <td class="text-xs" data-tooltip="${esc(rationaleTooltip)}">
-            <div class="layer-pill-compact">
-              ${layerBadge}
-              ${row.confidence != null && isAi ? `<span class="conf-badge">${(row.confidence * 100).toFixed(0)}%</span>` : ''}
-            </div>
-            <div class="truncate-1 text-muted text-xs mt-1 ${isAi ? 'text-accent' : ''}">${isAi ? '<i class="fa-solid fa-wand-magic-sparkles text-xs"></i> ' : ''}${esc(reasonDisplay)}</div>
+          <td data-tooltip="${esc(rationaleTooltip)}">
+            <div class="${isReview ? 'cell-review' : 'cell-layer'}">${esc(layer)}</div>
+            <div class="cell-reason">${esc(reason)}</div>
           </td>
         </tr>`;
-      } else {
-        return `<tr class="${_selectedIds.has(row.id) ? 'row-selected' : ''}">
-          <td><input type="checkbox" class="row-checkbox" data-id="${esc(row.id)}" ${_selectedIds.has(row.id) ? 'checked' : ''}></td>
-          <td class="text-xs text-muted">${rowNum}</td>
-          <td class="text-xs nowrap">${esc(row.transactionDate || '-')}</td>
-          <td class="nowrap fw-semibold ${row.isExpense || row.rawAmount < 0 ? 'text-rose' : 'text-emerald'}">${fmtRp(row.rawAmount)}</td>
-          <td class="text-xs cell-keterangan" data-tooltip="${esc(rawText)}">
-            <div class="keterangan-text">${esc(rawText)}</div>
-          </td>
-          <td>
-            <button type="button" class="coa-table-btn" data-id="${esc(row.id)}" data-coa="${row.assignedCoa}" title="Klik untuk ubah alokasi COA">
-              <span class="coa-dropdown-badge">${esc(codeText(row.assignedCoa, master.coaList))}</span>
-              <span class="coa-table-name">${esc(row.assignedCoaName || master.coaList.find(c => c.code === row.assignedCoa)?.name || '')}</span>
-              <i class="fa-solid fa-chevron-down coa-chevron"></i>
-            </button>
-            ${prog ? `<div class="text-muted text-xs mt-1 truncate-1" data-tooltip="${esc(prog.name)}"><i class="fa-solid fa-hand-holding-heart"></i> ${esc(prog.name)}</div>` : ''}
-          </td>
-          <td class="text-xs">
-            <div class="fw-semibold">${layerBadge}${row.confidence != null && isAi ? ` <span class="conf-badge">${(row.confidence * 100).toFixed(0)}%</span>` : ''}</div>
-            <div class="${isAi ? 'text-accent' : 'text-muted'} reasoning-full mt-1">${isAi ? '<i class="fa-solid fa-wand-magic-sparkles text-xs"></i> ' : ''}${esc(reasonDisplay)}</div>
-          </td>
-        </tr>`;
-      }
     }).join('');
   }
 
@@ -2477,6 +2317,7 @@ function updateSortIcons(key, dir) {
   ['date','amount','label','coa'].forEach(k => {
     const el = document.getElementById(`sort-icon-${k}`);
     if (!el) return;
+    el.closest('th').setAttribute('aria-sort', k !== key ? 'none' : dir === 'asc' ? 'ascending' : 'descending');
     if (k === key) {
       el.className = `fa-solid ${dir === 'asc' ? 'fa-sort-up' : 'fa-sort-down'} sort-icon active`;
     } else {
@@ -2486,7 +2327,7 @@ function updateSortIcons(key, dir) {
 }
 
 document.getElementById('transactions-table').addEventListener('click', e => {
-  const th = e.target.closest('.th-sortable');
+  const th = e.target.closest('.th-sort')?.closest('th');
   if (th) {
     preserveScroll(() => {
       setSort(th.dataset.sort);
@@ -2505,16 +2346,15 @@ function updateGlobalSelectionBanner() {
 
   if (allPageSelected && totalCount > rows.length) {
     banner.classList.remove('hidden');
-    banner.classList.add('show');
+    
     const isChecked = _isGlobalSelected ? 'checked' : '';
-    const activeClass = _isGlobalSelected ? 'text-emerald fw-bold' : '';
     const countFormatted = totalCount.toLocaleString('id-ID');
 
     banner.innerHTML = `
       <div class="d-flex align-items-center gap-2">
         <input type="checkbox" id="cb-global-select-scope" class="global-scope-checkbox" ${isChecked}>
-        <label for="cb-global-select-scope" class="global-scope-label ${activeClass}">
-          ${_isGlobalSelected ? `Semua <strong>${countFormatted}</strong> transaksi dipilih` : `Pilih semua <strong>${countFormatted}</strong> transaksi hasil filter ini`}
+        <label for="cb-global-select-scope" class="global-scope-label">
+          ${esc(t(_isGlobalSelected ? 'bulk.all_selected' : 'bulk.select_all_filtered', { count: countFormatted }))}
         </label>
       </div>
     `;
@@ -2537,7 +2377,6 @@ function updateGlobalSelectionBanner() {
     }
   } else {
     banner.classList.add('hidden');
-    banner.classList.remove('show');
     banner.innerHTML = '';
     if (!allPageSelected && _selectedIds.size === 0) {
       _isGlobalSelected = false;
@@ -2586,15 +2425,17 @@ function initGlobalCoaPicker() {
     });
 
     if (filtered.length === 0) {
-      listEl.innerHTML = '<div class="coa-dropdown-empty">Tidak ada akun COA yang cocok</div>';
+      listEl.innerHTML = `<div class="coa-dropdown-empty">${esc(t('common.no_matching_coa'))}</div>`;
       return;
     }
 
     const currentCoa = _activeTableCoaBtn?.dataset.coa;
+    const funds = fundStyles(m.coaList);
     listEl.innerHTML = filtered.map(c => {
       const isSelected = String(c.code) === String(currentCoa);
       return `<div class="coa-dropdown-item ${isSelected ? 'selected' : ''}" data-code="${c.code}">
-        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0%; min-width: 0;">${esc(c.name)}</span>
+        <span class="fund-swatch ${funds.get(Number(c.code)).css}"></span>
+        <span class="item-label">${esc(c.name)}</span>
         <span class="coa-dropdown-badge">${esc(codeText(c))}</span>
       </div>`;
     }).join('');
@@ -2655,7 +2496,7 @@ function initGlobalCoaPicker() {
       picker.classList.remove('hidden');
 
       const pickerHeight = 270;
-      const pickerWidth = Math.max(260, rect.width);
+      const pickerWidth = Math.min(Math.max(380, rect.width), window.innerWidth - 20);
       let top = rect.bottom + 4;
       let left = rect.left;
 
@@ -2755,11 +2596,11 @@ function showUndoToast(msg) {
   const root = document.getElementById('toast-root');
   const old = document.getElementById('toast-undo');
   if (old) old.remove();
-  const t = document.createElement('div');
-  t.className = 'toast toast-info toast-undo';
-  t.id = 'toast-undo';
-  t.innerHTML = `${msg} <button class="btn-undo-inline" id="btn-undo-bulk">${esc(t('bulk.undo'))}</button>`;
-  root.appendChild(t);
+  const toast = document.createElement('div');
+  toast.className = 'toast toast-info toast-undo';
+  toast.id = 'toast-undo';
+  toast.innerHTML = `${msg} <button class="btn-undo-inline" id="btn-undo-bulk">${esc(t('bulk.undo'))}</button>`;
+  root.appendChild(toast);
   document.getElementById('btn-undo-bulk').addEventListener('click', () => {
     if (_undoSnapshot) {
       if (_undoSnapshot.isDelete) {
@@ -2770,12 +2611,12 @@ function showUndoToast(msg) {
       }
     }
     if (_undoTimer) clearTimeout(_undoTimer);
-    t.remove();
+    toast.remove();
     renderDashboard();
     showToast(t('bulk.undone'), 'info');
     _undoSnapshot = null;
   });
-  _undoTimer = setTimeout(() => { t.classList.add('fadeout'); setTimeout(() => t.remove(), 300); _undoSnapshot = null; }, 8000);
+  _undoTimer = setTimeout(() => { toast.classList.add('fadeout'); setTimeout(() => toast.remove(), 300); _undoSnapshot = null; }, 8000);
 }
 
 async function execute5LayerRescan(targetIds = null) {
@@ -2810,11 +2651,11 @@ async function execute5LayerRescan(targetIds = null) {
 
   if (btnToolbar) {
     btnToolbar.disabled = true;
-    btnToolbar.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i> <span class="btn-text">Memindai...</span>';
+    btnToolbar.innerHTML = t('upload.processing');
   }
   if (btnBulk) {
     btnBulk.disabled = true;
-    btnBulk.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i> <span class="btn-text">Memindai...</span>';
+    btnBulk.innerHTML = t('upload.processing');
   }
 
   // Show Live Rescan Progress Modal
@@ -2983,12 +2824,12 @@ function renderPagination(page, totalPages, total, start, end) {
   }
 
   container.innerHTML = `<div class="pagination-bar">
-    <button class="page-btn" data-p="${page - 1}" ${page === 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i></button>
+    <button class="page-btn" data-p="${page - 1}" ${page === 1 ? 'disabled' : ''} aria-label="${esc(t('table.prev'))}"><i class="fa-solid fa-chevron-left"></i></button>
     ${pages.map(p => p === '…'
       ? `<span class="page-ellipsis">…</span>`
-      : `<button class="page-btn ${p === page ? 'active' : ''}" data-p="${p}">${p}</button>`
+      : `<button class="page-btn ${p === page ? 'active' : ''}" data-p="${p}"${p === page ? ' aria-current="page"' : ''}>${p}</button>`
     ).join('')}
-    <button class="page-btn" data-p="${page + 1}" ${page === totalPages ? 'disabled' : ''}><i class="fa-solid fa-chevron-right"></i></button>
+    <button class="page-btn" data-p="${page + 1}" ${page === totalPages ? 'disabled' : ''} aria-label="${esc(t('table.next'))}"><i class="fa-solid fa-chevron-right"></i></button>
   </div>`;
 
   container.querySelectorAll('[data-p]').forEach(btn => {
@@ -3196,7 +3037,7 @@ document.addEventListener('DOMContentLoaded', () => {
     searchInput.value = curFilter.searchTerm;
     const countEl = document.getElementById('search-result-count');
     if (countEl) {
-      countEl.textContent = `${getPagedRows().total} hasil`;
+      countEl.textContent = t('filter.results', { count: getPagedRows().total });
       countEl.classList.remove('hidden');
     }
     const clearBtn = document.getElementById('btn-clear-search');
