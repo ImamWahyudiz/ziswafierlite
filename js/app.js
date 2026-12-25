@@ -235,7 +235,7 @@ function navigateTo(page, keepScroll = false) {
   try { localStorage.setItem('ziswaf_active_page', page); } catch (e) {}
   const currentY = window.scrollY;
   if (!keepScroll) window.scrollTo({ top: 0, behavior: 'instant' });
-  if (page === 'config') renderConfigPage();
+  if (page === 'config') { renderConfigPage(); revealActiveSubtab(); }
   if (page === 'upload') renderUploadPage();
   if (page === 'dashboard') renderDashboard();
   if (keepScroll) {
@@ -290,6 +290,14 @@ try {
 
 const SUBTABS = ['coa', 'program', 'donor', 'alias', 'ai', 'backup'];
 
+// On a phone the tab row scrolls sideways: bring the chosen tab fully into view.
+function revealActiveSubtab() {
+  const bar = document.getElementById('config-subtabs');
+  const tabBox = bar.querySelector('.subtab.active').getBoundingClientRect(), barBox = bar.getBoundingClientRect();
+  if (tabBox.right > barBox.right - 24) bar.scrollLeft += tabBox.right - barBox.right + 24;
+  else if (tabBox.left < barBox.left + 24) bar.scrollLeft -= barBox.left + 24 - tabBox.left;
+}
+
 function switchSubtab(tab) {
   if (!SUBTABS.includes(tab)) tab = 'coa';
   document.querySelectorAll('.subtab').forEach(b => {
@@ -297,6 +305,7 @@ function switchSubtab(tab) {
     b.setAttribute('aria-current', String(b.dataset.tab === tab));
   });
   document.querySelectorAll('.subtab-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${tab}`));
+  revealActiveSubtab();
   try { localStorage.setItem('ziswaf_active_subtab', tab); } catch (e) {}
 }
 
@@ -565,8 +574,8 @@ function renderProgramTable(m) {
       <td><input type="checkbox" class="program-row-checkbox" data-key="${esc(p.id)}" aria-label="Pilih program ${esc(p.name)}" ${isChecked ? 'checked' : ''}></td>
       <td><code>${esc(p.id)}</code></td>
       <td>${esc(p.name)}</td>
-      <td><code>${esc(codeText(p.coaCode, m.coaList))}</code></td>
-      <td><code>${esc(p.tailCode || '-')}</code></td>
+      <td data-label="${esc(t('prog.col_coa'))}"><code>${esc(codeText(p.coaCode, m.coaList))}</code></td>
+      <td data-label="${esc(t('prog.col_tail'))}"><code>${esc(p.tailCode || '-')}</code></td>
       <td class="text-xs text-muted">${esc((p.keywords || []).slice(0, 3).join(', '))}${hiddenBadge}</td>
       <td class="row-actions">
         <button class="btn-icon-sm" data-action="edit-prog" data-idx="${i}" title="${esc(t('common.edit'))}" aria-label="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
@@ -870,8 +879,8 @@ function renderDonorTable(m) {
     return `<tr>
       <td><input type="checkbox" class="donor-row-checkbox" data-key="${esc(d.id)}" aria-label="Pilih donatur ${esc(d.name)}" ${isChecked ? 'checked' : ''}></td>
       <td>${esc(d.name)}</td>
-      <td>${esc(d.phone || '-')}</td>
-      <td class="text-xs">${esc(prog ? prog.name : 'Umum')}</td>
+      <td data-label="${esc(t('donor.col_phone'))}">${esc(d.phone || '-')}</td>
+      <td class="text-xs" data-label="${esc(t('donor.col_prog'))}">${esc(prog ? prog.name : 'Umum')}</td>
       <td class="row-actions">
         <button class="btn-icon-sm" data-action="edit-donor" data-idx="${i}" title="${esc(t('common.edit'))}" aria-label="${esc(t('common.edit'))}"><i class="fa-solid fa-pen"></i></button>
         <button class="btn-icon-sm text-danger" data-action="del-donor" data-idx="${i}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="fa-solid fa-trash"></i></button>

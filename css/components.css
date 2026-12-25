@@ -31,6 +31,9 @@
 .btn-quiet { background: none; border-color: transparent; color: var(--accent); }
 .btn-quiet:hover:not(:disabled) { background: var(--accent-soft); }
 
+.btn-text { padding: 0; background: none; border: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.btn-text:hover { color: var(--accent-hover); }
+
 .btn-sm { min-height: 1.875rem; padding: 0.25rem 0.625rem; font-size: 0.8125rem; }
 
 .btn-bar { width: 2.25rem; padding: 0; background: none; border-color: transparent; color: var(--brand-muted); font-size: 0.8125rem; }

@@ -217,9 +217,8 @@
                 <button class="btn" id="btn-download-template-coa" title="Download sample COA template" data-i18n-title="coa.template_title">
                     <span data-i18n="common.template">Template</span>
                 </button>
-                <button class="btn btn-quiet ms-auto" data-tutorial="coa" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <p class="panel-hint"><span data-i18n-html="coa.hint_cols">Required columns: <code>NO AKUN</code>, <code>NAMA AKUN</code></span></p>
+            <p class="panel-hint"><span data-i18n-html="coa.hint_cols">Required columns: <code>NO AKUN</code>, <code>NAMA AKUN</code></span> <button class="btn-text" data-tutorial="coa" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
 <!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="coa-selection-status">
                 <span id="coa-selected-badge">0 COA selected</span>
@@ -251,14 +250,11 @@
                 <button class="btn" id="btn-download-template-program" title="Download sample Program template" data-i18n-title="prog.template_title">
                     <span data-i18n="common.template">Template</span>
                 </button>
-                <div class="ms-auto d-flex align-items-center gap-2">
-                    <button class="btn" id="btn-analyze-keywords" title="Analyze keywords with AI — detect collisions & generate variants" data-i18n-title="prog.analyze_title">
+                <button class="btn" id="btn-analyze-keywords" title="Analyze keywords with AI — detect collisions & generate variants" data-i18n-title="prog.analyze_title">
                       <span data-i18n="prog.analyze_btn">Analyze Keywords</span>
                     </button>
-                    <button class="btn btn-quiet" data-tutorial="program" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
-                </div>
             </div>
-            <p class="panel-hint"><span data-i18n-html="prog.info">Programs determine the target fund account. <b>Tail Code</b> = last 3 digits of amount for auto-matching (Layer 2). <b>Keywords</b> = keywords in statement description (Layer 4).</span> <span data-i18n-html="prog.hint_cols">Required columns: <code>ID</code>, <code>NAMA PROGRAM</code></span></p>
+            <p class="panel-hint"><span data-i18n-html="prog.info">Programs determine the target fund account. <b>Tail Code</b> = last 3 digits of amount for auto-matching (Layer 2). <b>Keywords</b> = keywords in statement description (Layer 4).</span> <span data-i18n-html="prog.hint_cols">Required columns: <code>ID</code>, <code>NAMA PROGRAM</code></span> <button class="btn-text" data-tutorial="program" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
 
 
             <!-- Selection Status Banner -->
@@ -292,9 +288,8 @@
                 <button class="btn" id="btn-download-template-donor" title="Download sample Donor template" data-i18n-title="donor.template_title">
                     <span data-i18n="common.template">Template</span>
                 </button>
-                <button class="btn btn-quiet ms-auto" data-tutorial="donor" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <p class="panel-hint"><span data-i18n="donor.info">Recurring donor names are used to automatically detect bank statement senders in Layer 3.</span> <span data-i18n-html="donor.hint_cols">Required columns: <code>NAMA</code></span></p>
+            <p class="panel-hint"><span data-i18n="donor.info">Recurring donor names are used to automatically detect bank statement senders in Layer 3.</span> <span data-i18n-html="donor.hint_cols">Required columns: <code>NAMA</code></span> <button class="btn-text" data-tutorial="donor" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
 
 
             <!-- Selection Status Banner -->
@@ -321,9 +316,8 @@
         <div class="subtab-panel" id="panel-alias">
             <div class="panel-toolbar">
                 <button class="btn btn-primary" id="btn-add-alias" title="Add Organization Alias" data-i18n-title="alias.add_title"><span data-i18n="alias.add_btn">Add Alias</span></button>
-                <button class="btn btn-quiet ms-auto" data-tutorial="alias" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <p class="panel-hint" data-i18n="alias.hint">Institution/foundation names to strip from bank statement labels</p>
+            <p class="panel-hint"><span data-i18n="alias.hint">Institution/foundation names to strip from bank statement labels</span> <button class="btn-text" data-tutorial="alias" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
 
             <!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="alias-selection-status">
@@ -337,10 +331,7 @@
 
         <!-- TAB: AI -->
         <div class="subtab-panel" id="panel-ai">
-            <div class="panel-toolbar">
-                <span class="panel-hint" data-i18n="ai.hint">Layer 5: AI semantic matching for mutations not detected by Layers 0–4</span>
-                <button class="btn btn-quiet ms-auto" data-tutorial="ai" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
-            </div>
+            <p class="panel-hint"><span data-i18n="ai.hint">Layer 5: AI semantic matching for mutations not detected by Layers 0–4</span> <button class="btn-text" data-tutorial="ai" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
             <div class="config-summary" id="ai-config-summary" aria-live="polite"></div>
             <div class="settings-card">
                 <div class="form-group">
@@ -389,10 +380,7 @@
 
         <!-- TAB: BACKUP -->
         <div class="subtab-panel" id="panel-backup">
-            <div class="panel-toolbar">
-                <span class="panel-hint" data-i18n="backup.hint">Save & load all configurations, including AI settings and API keys</span>
-                <button class="btn btn-quiet ms-auto" data-tutorial="backup" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
-            </div>
+            <p class="panel-hint"><span data-i18n="backup.hint">Save & load all configurations, including AI settings and API keys</span> <button class="btn-text" data-tutorial="backup" title="How this tab works" data-i18n-title="common.how_it_works_title" data-i18n="common.how_it_works">How this works</button></p>
             <div class="settings-card">
                 <div>
                     <div class="backup-item">
@@ -459,7 +447,16 @@
                 <button class="btn btn-primary" id="btn-browse" data-i18n="upload.browse_btn">Choose File</button>
                 <input type="file" id="file-input" accept=".xlsx,.csv" hidden>
             </div>
-            <p class="upload-expects" id="upload-expects"><span data-i18n="upload.expects">The file needs a date, a description and an amount column. It is read in this browser.</span> <span class="hidden" id="upload-ai-note" data-i18n="upload.ai_note">AI is on, so descriptions that no rule recognises are sent to your AI provider.</span></p>
+            <aside class="upload-expects" id="upload-expects">
+                <h2 data-i18n="upload.expects_title">Columns the file needs</h2>
+                <dl>
+                    <div><dt data-i18n="table.col_date">Date</dt><dd>date, tanggal, tgl</dd></div>
+                    <div><dt data-i18n="table.col_label">Statement description</dt><dd>label, keterangan, deskripsi, uraian</dd></div>
+                    <div><dt data-i18n="table.col_amount">Amount</dt><dd>amount, nominal, jumlah, mutasi</dd></div>
+                </dl>
+                <p data-i18n="upload.expects">The file is read in this browser.</p>
+                <p class="hidden" id="upload-ai-note" data-i18n="upload.ai_note">AI is on, so descriptions that no rule recognises are sent to your AI provider.</p>
+            </aside>
 
             <div class="progress-section hidden" id="progress-section">
                 <div class="progress-header">

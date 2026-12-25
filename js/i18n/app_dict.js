@@ -41,7 +41,7 @@ export const APP_DICT = {
         'syscoa.umum_aria': 'Choose the general infaq account',
         'syscoa.expense_aria': 'Choose the expense account',
 
-        'common.import_xlsx': 'Import from Excel or CSV',
+        'common.import_xlsx': 'Import Excel/CSV',
         'common.template': 'Download template',
         'common.how_it_works': 'How this works',
         'common.how_it_works_title': 'How this tab works',
@@ -254,7 +254,8 @@ export const APP_DICT = {
         'upload.too_many_rows': 'File exceeds the {max} rows per session limit. This file has {count} rows.',
         'upload.toast_done_merge': '{added} new rows added, {total} in total',
         'upload.toast_done_replace': '{count} rows processed',
-        'upload.expects': 'The file needs a date, a description and an amount column. It is read in this browser.',
+        'upload.expects': 'The file is read in this browser.',
+        'upload.expects_title': 'Columns the file needs',
         'upload.ai_note': 'AI is on, so descriptions that no rule recognises are sent to your AI provider.',
 
         'layer.EXPENSE': 'Expense',
@@ -429,7 +430,7 @@ export const APP_DICT = {
         'syscoa.umum_aria': 'Pilih akun infak umum',
         'syscoa.expense_aria': 'Pilih akun beban',
 
-        'common.import_xlsx': 'Impor dari Excel atau CSV',
+        'common.import_xlsx': 'Impor Excel/CSV',
         'common.template': 'Unduh template',
         'common.how_it_works': 'Cara kerja',
         'common.how_it_works_title': 'Cara kerja tab ini',
@@ -642,7 +643,8 @@ export const APP_DICT = {
         'upload.too_many_rows': 'Berkas melebihi batas {max} baris per sesi. File ini memiliki {count} baris.',
         'upload.toast_done_merge': '{added} baris baru ditambahkan, total {total}',
         'upload.toast_done_replace': '{count} baris selesai diproses',
-        'upload.expects': 'Berkas perlu kolom tanggal, keterangan, dan nominal. Berkas dibaca di peramban ini.',
+        'upload.expects': 'Berkas dibaca di peramban ini.',
+        'upload.expects_title': 'Kolom yang harus ada di berkas',
         'upload.ai_note': 'AI menyala, jadi keterangan yang tidak dikenali aturan dikirim ke penyedia AI Anda.',
 
         'layer.EXPENSE': 'Beban',
