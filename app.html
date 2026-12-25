@@ -55,7 +55,7 @@
         })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ZISWAFier Lite — Bank Statement Reconciliation &amp; Classification App</title>
+    <title>ZISWAFier Lite: sort bank statements into ZISWAF accounts</title>
     <meta name="description" content="Client-side bank statement reconciliation app for ZISWAF accounts. 100% private in your local browser, persists across reloads, SIAK journal export ready.">
     <link rel="canonical" href="https://ziswafierlite.vercel.app/app">
     <meta name="robots" content="index, follow">
@@ -67,7 +67,7 @@
     <link rel="icon" type="image/png" href="./logo.png">
     <link rel="apple-touch-icon" href="./logo.png">
     <link rel="manifest" href="./site.webmanifest">
-    <meta name="theme-color" content="#0b0f17">
+    <meta name="theme-color" content="#0a4a44">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
@@ -79,7 +79,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="stylesheet" href="./css/style.css">
     <link rel="stylesheet" href="./css/components.css">
@@ -91,51 +91,34 @@
 
     <!-- TOPBAR -->
     <header class="topbar">
-        <a href="/" class="topbar-brand" style="text-decoration: none; color: inherit;" title="Back to Home" data-i18n-title="topbar.brand_title">
-            <img src="./logo.png" alt="ZISWAFier Logo" class="brand-logo-img" style="width: 38px; height: 38px; border-radius: 10px;">
-            <div>
-                <div class="brand-title">ZISWAFier</div>
-                <div class="brand-badge">LITE EDITION</div>
-            </div>
+        <a href="/" class="topbar-brand" title="Back to Home" data-i18n-title="topbar.brand_title">
+            <img src="./logo.png" alt="" class="brand-logo-img" width="32" height="32">
+            <span class="brand-title">ZISWAFier Lite</span>
         </a>
-        <nav class="stepper" id="stepper">
-            <button class="step-btn" data-page="config" id="step-config">
-                <span class="step-num">1</span>
-                <span class="step-label" data-i18n="topbar.step_config">Configure</span>
-            </button>
-            <span class="step-sep"><i class="fa-solid fa-chevron-right"></i></span>
-            <button class="step-btn" data-page="upload" id="step-upload">
-                <span class="step-num">2</span>
-                <span class="step-label" data-i18n="topbar.step_upload">Upload</span>
-            </button>
-            <span class="step-sep"><i class="fa-solid fa-chevron-right"></i></span>
-            <button class="step-btn" data-page="dashboard" id="step-dashboard">
-                <span class="step-num">3</span>
-                <span class="step-label" data-i18n="topbar.step_dashboard">Dashboard</span>
-            </button>
+
+        <nav class="stepper" id="stepper" aria-label="Steps" data-i18n-aria-label="topbar.steps_aria">
+            <button class="step-btn" data-page="config" id="step-config"><span class="step-num">1</span><span data-i18n="topbar.step_config">Set up</span></button>
+            <button class="step-btn" data-page="upload" id="step-upload"><span class="step-num">2</span><span data-i18n="topbar.step_upload">Upload</span></button>
+            <button class="step-btn" data-page="dashboard" id="step-dashboard"><span class="step-num">3</span><span data-i18n="topbar.step_dashboard">Review</span></button>
         </nav>
+
         <div class="topbar-actions">
-            <button class="btn btn-icon btn-lang-toggle" id="btn-lang-toggle" title="Switch to Bahasa Indonesia" aria-label="Switch language">
-                <span class="lang-code" id="lang-label">EN</span>
-            </button>
-            <button class="btn btn-icon" id="btn-theme-toggle" title="Toggle theme" data-i18n-title="topbar.theme_title">
-                <i class="fa-solid fa-moon" id="theme-icon"></i>
-            </button>
+            <button class="btn btn-bar" id="btn-lang-toggle" title="Switch to Bahasa Indonesia" aria-label="Switch language"><span id="lang-label">EN</span></button>
+            <button class="btn btn-bar" id="btn-theme-toggle" title="Switch between light and dark" aria-label="Switch between light and dark" data-i18n-title="topbar.theme_title" data-i18n-aria-label="topbar.theme_title"><i class="fa-solid fa-moon" id="theme-icon"></i></button>
         </div>
-        <a href="/" class="btn btn-ghost btn-sm" id="btn-topbar-home" title="Back to Home" data-i18n-title="topbar.home_title" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">
-            <i class="fa-solid fa-house"></i> <span class="btn-text" data-i18n="topbar.home_btn">Home</span>
-        </a>
     </header>
 
+    <main>
+
     <!-- ═══════════ PAGE 1: CONFIGURATION ═══════════ -->
-    <main class="page" id="page-config">
+    <section class="page" id="page-config">
         <div class="page-header">
             <div>
                 <h1 class="page-title" data-i18n="config.title">Master Data Configuration</h1>
                 <p class="page-subtitle" data-i18n="config.subtitle">Configure COA, Programs, Donors, and Aliases before processing bank statements.</p>
             </div>
             <button class="btn btn-primary" id="btn-goto-upload" title="Continue to Statement Upload" data-i18n-title="config.goto_upload_title">
-                <span class="btn-text" data-i18n="config.goto_upload">Continue to Upload</span> <i class="fa-solid fa-arrow-right"></i>
+                <span data-i18n="config.goto_upload">Upload a statement</span>
             </button>
         </div>
 
@@ -151,128 +134,96 @@
 
         <!-- TAB: COA -->
         <div class="subtab-panel active" id="panel-coa">
-            <!-- System Default Accounts (Placed at Top) -->
-            <div class="settings-card sys-coa-card mb-3">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                    <h3 style="font-size: 1rem; font-weight: 600; margin: 0;"><i class="fa-solid fa-sliders text-accent"></i> <span data-i18n="syscoa.title">System Default Accounts</span></h3>
-                    <span class="text-muted text-xs" data-i18n="syscoa.note">Changes apply to subsequent classifications</span>
-                </div>
-                <p class="text-muted text-xs mb-3" data-i18n="syscoa.desc">Three core accounts for automated classification. Adjust account numbers if your institution uses a different COA standard.</p>
-                
-                <div class="sys-coa-grid">
+            <!-- Accounts the classifier falls back to -->
+            <details class="sys-coa" id="sys-coa-panel">
+                <summary>
+                    <h2 data-i18n="syscoa.title">Fallback accounts</h2>
+                    <span class="text-muted" data-i18n="syscoa.desc">Where money goes when a row is unclear, general, or an expense.</span>
+                    <i class="fa-solid fa-chevron-down"></i>
+                </summary>
+                <div class="sys-coa-body">
+                    <div class="sys-coa-grid">
                     <div class="sys-coa-item">
-                        <div class="sys-coa-header">
-                            <span class="sys-coa-title" data-i18n="syscoa.unauth_title">1. Quarantine Account</span>
-                            <span class="badge badge-unauthorized-fallback text-xs">Unauthorized</span>
-                        </div>
-                        <div class="sys-coa-inputs mt-2">
-                            <div class="form-group mb-1">
-                                <label class="text-xs text-muted" for="trigger-sys-coa-unauth" data-i18n="syscoa.select_label">Select COA Account:</label>
-                                <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-unauth">
-                                    <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-unauth" aria-label="Select Quarantine Account" data-i18n-aria-label="syscoa.unauth_aria">
-                                        <span class="coa-trigger-text" id="text-sys-coa-unauth" data-i18n="syscoa.select_ph">Select COA Account...</span>
-                                        <i class="fa-solid fa-chevron-down coa-chevron"></i>
-                                    </button>
-                                    <div class="coa-dropdown-menu hidden" id="menu-sys-coa-unauth">
-                                        <div class="coa-dropdown-search-box">
-                                            <i class="fa-solid fa-magnifying-glass"></i>
-                                            <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-unauth">
-                                        </div>
-                                        <div class="coa-dropdown-list" id="list-sys-coa-unauth"></div>
-                                    </div>
-                                    <input type="hidden" id="sys-coa-unauth-code" value="">
-                                    <input type="hidden" id="sys-coa-unauth-name" value="">
+                        <label for="trigger-sys-coa-unauth" data-i18n="syscoa.unauth_title">Needs review</label>
+                        <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-unauth">
+                            <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-unauth" aria-label="Choose the needs review account" data-i18n-aria-label="syscoa.unauth_aria">
+                                <span class="coa-trigger-text" id="text-sys-coa-unauth" data-i18n="syscoa.select_ph">Choose an account</span>
+                                <i class="fa-solid fa-chevron-down coa-chevron"></i>
+                            </button>
+                            <div class="coa-dropdown-menu hidden" id="menu-sys-coa-unauth">
+                                <div class="coa-dropdown-search-box">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-unauth">
                                 </div>
+                                <div class="coa-dropdown-list" id="list-sys-coa-unauth"></div>
                             </div>
+                            <input type="hidden" id="sys-coa-unauth-code" value="">
+                            <input type="hidden" id="sys-coa-unauth-name" value="">
                         </div>
-                        <div class="sys-coa-hint mt-2" data-i18n="syscoa.unauth_hint">Holds incoming mutations that could not be recognized by any layer.</div>
+                        <p class="sys-coa-hint" data-i18n="syscoa.unauth_hint">Money in that no rule recognised.</p>
                     </div>
-
                     <div class="sys-coa-item">
-                        <div class="sys-coa-header">
-                            <span class="sys-coa-title" data-i18n="syscoa.umum_title">2. Baseline Account</span>
-                            <span class="badge badge-donatur-tetap text-xs" data-i18n="syscoa.umum_badge">General Infaq</span>
-                        </div>
-                        <div class="sys-coa-inputs mt-2">
-                            <div class="form-group mb-1">
-                                <label class="text-xs text-muted" for="trigger-sys-coa-umum" data-i18n="syscoa.select_label">Select COA Account:</label>
-                                <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-umum">
-                                    <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-umum" aria-label="Select Baseline Account" data-i18n-aria-label="syscoa.umum_aria">
-                                        <span class="coa-trigger-text" id="text-sys-coa-umum" data-i18n="syscoa.select_ph">Select COA Account...</span>
-                                        <i class="fa-solid fa-chevron-down coa-chevron"></i>
-                                    </button>
-                                    <div class="coa-dropdown-menu hidden" id="menu-sys-coa-umum">
-                                        <div class="coa-dropdown-search-box">
-                                            <i class="fa-solid fa-magnifying-glass"></i>
-                                            <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-umum">
-                                        </div>
-                                        <div class="coa-dropdown-list" id="list-sys-coa-umum"></div>
-                                    </div>
-                                    <input type="hidden" id="sys-coa-umum-code" value="">
-                                    <input type="hidden" id="sys-coa-umum-name" value="">
+                        <label for="trigger-sys-coa-umum" data-i18n="syscoa.umum_title">General infaq</label>
+                        <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-umum">
+                            <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-umum" aria-label="Choose the general infaq account" data-i18n-aria-label="syscoa.umum_aria">
+                                <span class="coa-trigger-text" id="text-sys-coa-umum" data-i18n="syscoa.select_ph">Choose an account</span>
+                                <i class="fa-solid fa-chevron-down coa-chevron"></i>
+                            </button>
+                            <div class="coa-dropdown-menu hidden" id="menu-sys-coa-umum">
+                                <div class="coa-dropdown-search-box">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-umum">
                                 </div>
+                                <div class="coa-dropdown-list" id="list-sys-coa-umum"></div>
                             </div>
+                            <input type="hidden" id="sys-coa-umum-code" value="">
+                            <input type="hidden" id="sys-coa-umum-name" value="">
                         </div>
-                        <div class="sys-coa-hint mt-2" data-i18n="syscoa.umum_hint">Default target account for recurring donors or transfers without a program description.</div>
+                        <p class="sys-coa-hint" data-i18n="syscoa.umum_hint">Regular donors and transfers without a program.</p>
                     </div>
-
                     <div class="sys-coa-item">
-                        <div class="sys-coa-header">
-                            <span class="sys-coa-title" data-i18n="syscoa.expense_title">3. Outflow Account</span>
-                            <span class="badge badge-expense text-xs" data-i18n="syscoa.expense_badge">Operating Expense</span>
-                        </div>
-                        <div class="sys-coa-inputs mt-2">
-                            <div class="form-group mb-1">
-                                <label class="text-xs text-muted" for="trigger-sys-coa-expense" data-i18n="syscoa.select_label">Select COA Account:</label>
-                                <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-expense">
-                                    <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-expense" aria-label="Select Outflow Account" data-i18n-aria-label="syscoa.expense_aria">
-                                        <span class="coa-trigger-text" id="text-sys-coa-expense" data-i18n="syscoa.select_ph">Select COA Account...</span>
-                                        <i class="fa-solid fa-chevron-down coa-chevron"></i>
-                                    </button>
-                                    <div class="coa-dropdown-menu hidden" id="menu-sys-coa-expense">
-                                        <div class="coa-dropdown-search-box">
-                                            <i class="fa-solid fa-magnifying-glass"></i>
-                                            <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-expense">
-                                        </div>
-                                        <div class="coa-dropdown-list" id="list-sys-coa-expense"></div>
-                                    </div>
-                                    <input type="hidden" id="sys-coa-expense-code" value="">
-                                    <input type="hidden" id="sys-coa-expense-name" value="">
+                        <label for="trigger-sys-coa-expense" data-i18n="syscoa.expense_title">Expense</label>
+                        <div class="coa-dropdown-wrapper" id="wrapper-sys-coa-expense">
+                            <button type="button" class="coa-dropdown-trigger" id="trigger-sys-coa-expense" aria-label="Choose the expense account" data-i18n-aria-label="syscoa.expense_aria">
+                                <span class="coa-trigger-text" id="text-sys-coa-expense" data-i18n="syscoa.select_ph">Choose an account</span>
+                                <i class="fa-solid fa-chevron-down coa-chevron"></i>
+                            </button>
+                            <div class="coa-dropdown-menu hidden" id="menu-sys-coa-expense">
+                                <div class="coa-dropdown-search-box">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" placeholder="Search COA code / name..." data-i18n-placeholder="syscoa.search_ph" class="coa-dropdown-search-input" id="search-sys-coa-expense">
                                 </div>
+                                <div class="coa-dropdown-list" id="list-sys-coa-expense"></div>
                             </div>
+                            <input type="hidden" id="sys-coa-expense-code" value="">
+                            <input type="hidden" id="sys-coa-expense-name" value="">
                         </div>
-                        <div class="sys-coa-hint mt-2" data-i18n="syscoa.expense_hint">Holds debit/outgoing mutations or bank transfer fee expenses.</div>
+                        <p class="sys-coa-hint" data-i18n="syscoa.expense_hint">Money out and bank fees.</p>
+                    </div>
+                    </div>
+                    <div class="sys-coa-footer">
+                        <button class="btn" id="btn-save-sys-coa" data-i18n="syscoa.save_btn">Save fallback accounts</button>
+                        <span class="text-muted" data-i18n="syscoa.note">Used from the next classification on.</span>
                     </div>
                 </div>
-
-                <div class="sys-coa-footer">
-                    <span class="text-xs text-muted"><i class="fa-solid fa-circle-check text-emerald"></i> <span data-i18n="syscoa.sync_note">These three accounts are automatically synchronized with the COA table below.</span></span>
-                    <button class="btn btn-primary btn-sm ms-auto" id="btn-save-sys-coa" title="Save System Accounts" data-i18n-title="syscoa.save_btn">
-                        <i class="fa-solid fa-floppy-disk"></i> <span class="btn-text" data-i18n="syscoa.save_btn">Save System Accounts</span>
-                    </button>
-                </div>
-            </div>
+            </details>
 
             <div class="panel-toolbar">
-                <button class="btn btn-ghost btn-sm" id="btn-add-coa" title="Add COA Account" data-i18n-title="coa.add_title"><i class="fa-solid fa-plus"></i> <span class="btn-text" data-i18n="coa.add_btn">Add COA</span></button>
-                <label class="btn btn-ghost btn-sm" title="Import COA from Excel/CSV file" data-i18n-title="coa.import_title">
-                    <i class="fa-solid fa-file-arrow-up"></i> <span class="btn-text" data-i18n="common.import_xlsx">Import xlsx/csv</span>
+                <button class="btn btn-primary" id="btn-add-coa" title="Add COA Account" data-i18n-title="coa.add_title"><span data-i18n="coa.add_btn">Add COA</span></button>
+                <label class="btn" title="Import COA from Excel/CSV file" data-i18n-title="coa.import_title" tabindex="0">
+                    <span data-i18n="common.import_xlsx">Import xlsx/csv</span>
                     <input type="file" id="input-import-coa" accept=".xlsx,.csv" hidden>
                 </label>
-                <button class="btn btn-ghost btn-sm" id="btn-download-template-coa" title="Download sample COA template" data-i18n-title="coa.template_title">
-                    <i class="fa-solid fa-download"></i> <span class="btn-text" data-i18n="common.template">Template</span>
+                <button class="btn" id="btn-download-template-coa" title="Download sample COA template" data-i18n-title="coa.template_title">
+                    <span data-i18n="common.template">Template</span>
                 </button>
-                <button class="btn btn-ghost btn-sm ms-auto" data-tutorial="coa" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span class="btn-text" data-i18n="common.how_it_works">How It Works</span></button>
+                <button class="btn btn-quiet ms-auto" data-tutorial="coa" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <div class="panel-hint-bar">
-                <span class="panel-hint" data-i18n-html="coa.hint_cols">Required columns: <code>NO AKUN</code>, <code>NAMA AKUN</code></span>
-            </div>
-
-            <!-- Selection Status Banner -->
+            <p class="panel-hint"><span data-i18n-html="coa.hint_cols">Required columns: <code>NO AKUN</code>, <code>NAMA AKUN</code></span></p>
+<!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="coa-selection-status">
-                <span class="fw-semibold text-xs text-accent"><span id="coa-selected-badge">0 COA selected</span></span>
-                <button class="btn btn-danger btn-xs" id="btn-batch-delete-coa" title="Delete Selected" data-i18n-title="common.delete_selected">
-                    <i class="fa-solid fa-trash-can"></i> <span class="btn-text" data-i18n="common.delete_selected">Delete Selected</span>
+                <span id="coa-selected-badge">0 COA selected</span>
+                <button class="btn btn-danger btn-sm" id="btn-batch-delete-coa" title="Delete Selected" data-i18n-title="common.delete_selected"><span data-i18n="common.delete_selected">Delete Selected</span>
                 </button>
             </div>
 
@@ -280,8 +231,8 @@
                 <div class="table-responsive">
                     <table class="data-table" id="tbl-coa">
                         <thead><tr>
-                            <th style="width: 44px; text-align: center;"><input type="checkbox" id="coa-select-all" title="Select All" data-i18n-title="common.select_all"></th>
-                            <th data-i18n="coa.col_code">Code</th><th data-i18n="coa.col_name">Account Name</th><th data-i18n="coa.col_cat">Category</th><th width="80" data-i18n="common.actions">Actions</th>
+                            <th><input type="checkbox" id="coa-select-all" title="Select All" data-i18n-title="common.select_all"></th>
+                            <th data-i18n="coa.col_code">Code</th><th data-i18n="coa.col_name">Account Name</th><th data-i18n="coa.col_cat">Category</th><th class="row-actions"><span class="visually-hidden" data-i18n="common.actions">Actions</span></th>
                         </tr></thead>
                         <tbody id="tbody-coa"></tbody>
                     </table>
@@ -292,31 +243,28 @@
         <!-- TAB: PROGRAM -->
         <div class="subtab-panel" id="panel-program">
             <div class="panel-toolbar">
-                <button class="btn btn-ghost btn-sm" id="btn-add-program" title="Add Program" data-i18n-title="prog.add_title"><i class="fa-solid fa-plus"></i> <span class="btn-text" data-i18n="prog.add_btn">Add Program</span></button>
-                <label class="btn btn-ghost btn-sm" title="Import Programs from Excel/CSV file" data-i18n-title="prog.import_title">
-                    <i class="fa-solid fa-file-arrow-up"></i> <span class="btn-text" data-i18n="common.import_xlsx">Import xlsx/csv</span>
+                <button class="btn btn-primary" id="btn-add-program" title="Add Program" data-i18n-title="prog.add_title"><span data-i18n="prog.add_btn">Add Program</span></button>
+                <label class="btn" title="Import Programs from Excel/CSV file" data-i18n-title="prog.import_title" tabindex="0">
+                    <span data-i18n="common.import_xlsx">Import xlsx/csv</span>
                     <input type="file" id="input-import-program" accept=".xlsx,.csv" hidden>
                 </label>
-                <button class="btn btn-ghost btn-sm" id="btn-download-template-program" title="Download sample Program template" data-i18n-title="prog.template_title">
-                    <i class="fa-solid fa-download"></i> <span class="btn-text" data-i18n="common.template">Template</span>
+                <button class="btn" id="btn-download-template-program" title="Download sample Program template" data-i18n-title="prog.template_title">
+                    <span data-i18n="common.template">Template</span>
                 </button>
                 <div class="ms-auto d-flex align-items-center gap-2">
-                    <button class="btn btn-ghost btn-sm" id="btn-analyze-keywords" title="Analyze keywords with AI — detect collisions & generate variants" data-i18n-title="prog.analyze_title">
-                      <i class="fa-solid fa-wand-magic-sparkles text-accent"></i> <span class="btn-text" data-i18n="prog.analyze_btn">Analyze Keywords</span>
+                    <button class="btn" id="btn-analyze-keywords" title="Analyze keywords with AI — detect collisions & generate variants" data-i18n-title="prog.analyze_title">
+                      <span data-i18n="prog.analyze_btn">Analyze Keywords</span>
                     </button>
-                    <button class="btn btn-ghost btn-sm" data-tutorial="program" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span class="btn-text" data-i18n="common.how_it_works">How It Works</span></button>
+                    <button class="btn btn-quiet" data-tutorial="program" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
                 </div>
             </div>
-            <div class="panel-hint-bar">
-                <span class="panel-hint" data-i18n-html="prog.hint_cols">Required columns: <code>ID</code>, <code>NAMA PROGRAM</code></span>
-            </div>
-            <p class="text-muted text-xs" style="margin-bottom: 0.75rem;"><i class="fa-solid fa-circle-info"></i> <span data-i18n-html="prog.info">Programs determine the target fund account. <b>Tail Code</b> = last 3 digits of amount for auto-matching (Layer 2). <b>Keywords</b> = keywords in statement description (Layer 4).</span></p>
+            <p class="panel-hint"><span data-i18n-html="prog.info">Programs determine the target fund account. <b>Tail Code</b> = last 3 digits of amount for auto-matching (Layer 2). <b>Keywords</b> = keywords in statement description (Layer 4).</span> <span data-i18n-html="prog.hint_cols">Required columns: <code>ID</code>, <code>NAMA PROGRAM</code></span></p>
+
 
             <!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="program-selection-status">
-                <span class="fw-semibold text-xs text-accent"><span id="program-selected-badge">0 programs selected</span></span>
-                <button class="btn btn-danger btn-xs" id="btn-batch-delete-program" title="Delete Selected" data-i18n-title="common.delete_selected">
-                    <i class="fa-solid fa-trash-can"></i> <span class="btn-text" data-i18n="common.delete_selected">Delete Selected</span>
+                <span id="program-selected-badge">0 programs selected</span>
+                <button class="btn btn-danger btn-sm" id="btn-batch-delete-program" title="Delete Selected" data-i18n-title="common.delete_selected"><span data-i18n="common.delete_selected">Delete Selected</span>
                 </button>
             </div>
 
@@ -324,8 +272,8 @@
                 <div class="table-responsive">
                     <table class="data-table" id="tbl-program">
                         <thead><tr>
-                            <th style="width: 44px; text-align: center;"><input type="checkbox" id="program-select-all" title="Select All" data-i18n-title="common.select_all"></th>
-                            <th data-i18n="prog.col_id">ID</th><th data-i18n="prog.col_name">Program Name</th><th data-i18n="prog.col_coa">COA</th><th data-i18n="prog.col_tail">Tail Code</th><th data-i18n="prog.col_kw">Keywords</th><th width="80" data-i18n="common.actions">Actions</th>
+                            <th><input type="checkbox" id="program-select-all" title="Select All" data-i18n-title="common.select_all"></th>
+                            <th data-i18n="prog.col_id">ID</th><th data-i18n="prog.col_name">Program Name</th><th data-i18n="prog.col_coa">COA</th><th data-i18n="prog.col_tail">Tail Code</th><th data-i18n="prog.col_kw">Keywords</th><th class="row-actions"><span class="visually-hidden" data-i18n="common.actions">Actions</span></th>
                         </tr></thead>
                         <tbody id="tbody-program"></tbody>
                     </table>
@@ -336,26 +284,23 @@
         <!-- TAB: DONOR -->
         <div class="subtab-panel" id="panel-donor">
             <div class="panel-toolbar">
-                <button class="btn btn-ghost btn-sm" id="btn-add-donor" title="Add Donor" data-i18n-title="donor.add_title"><i class="fa-solid fa-plus"></i> <span class="btn-text" data-i18n="donor.add_btn">Add Donor</span></button>
-                <label class="btn btn-ghost btn-sm" title="Import Donors from Excel/CSV file" data-i18n-title="donor.import_title">
-                    <i class="fa-solid fa-file-arrow-up"></i> <span class="btn-text" data-i18n="common.import_xlsx">Import xlsx/csv</span>
+                <button class="btn btn-primary" id="btn-add-donor" title="Add Donor" data-i18n-title="donor.add_title"><span data-i18n="donor.add_btn">Add Donor</span></button>
+                <label class="btn" title="Import Donors from Excel/CSV file" data-i18n-title="donor.import_title" tabindex="0">
+                    <span data-i18n="common.import_xlsx">Import xlsx/csv</span>
                     <input type="file" id="input-import-donor" accept=".xlsx,.csv" hidden>
                 </label>
-                <button class="btn btn-ghost btn-sm" id="btn-download-template-donor" title="Download sample Donor template" data-i18n-title="donor.template_title">
-                    <i class="fa-solid fa-download"></i> <span class="btn-text" data-i18n="common.template">Template</span>
+                <button class="btn" id="btn-download-template-donor" title="Download sample Donor template" data-i18n-title="donor.template_title">
+                    <span data-i18n="common.template">Template</span>
                 </button>
-                <button class="btn btn-ghost btn-sm ms-auto" data-tutorial="donor" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span class="btn-text" data-i18n="common.how_it_works">How It Works</span></button>
+                <button class="btn btn-quiet ms-auto" data-tutorial="donor" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <div class="panel-hint-bar">
-                <span class="panel-hint" data-i18n-html="donor.hint_cols">Required columns: <code>NAMA</code></span>
-            </div>
-            <p class="text-muted text-xs" style="margin-bottom: 0.75rem;"><i class="fa-solid fa-circle-info"></i> <span data-i18n="donor.info">Recurring donor names are used to automatically detect bank statement senders in Layer 3.</span></p>
+            <p class="panel-hint"><span data-i18n="donor.info">Recurring donor names are used to automatically detect bank statement senders in Layer 3.</span> <span data-i18n-html="donor.hint_cols">Required columns: <code>NAMA</code></span></p>
+
 
             <!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="donor-selection-status">
-                <span class="fw-semibold text-xs text-accent"><span id="donor-selected-badge">0 donors selected</span></span>
-                <button class="btn btn-danger btn-xs" id="btn-batch-delete-donor" title="Delete Selected" data-i18n-title="common.delete_selected">
-                    <i class="fa-solid fa-trash-can"></i> <span class="btn-text" data-i18n="common.delete_selected">Delete Selected</span>
+                <span id="donor-selected-badge">0 donors selected</span>
+                <button class="btn btn-danger btn-sm" id="btn-batch-delete-donor" title="Delete Selected" data-i18n-title="common.delete_selected"><span data-i18n="common.delete_selected">Delete Selected</span>
                 </button>
             </div>
 
@@ -363,8 +308,8 @@
                 <div class="table-responsive">
                     <table class="data-table" id="tbl-donor">
                         <thead><tr>
-                            <th style="width: 44px; text-align: center;"><input type="checkbox" id="donor-select-all" title="Select All" data-i18n-title="common.select_all"></th>
-                            <th data-i18n="donor.col_name">Name</th><th data-i18n="donor.col_phone">Phone No.</th><th data-i18n="donor.col_prog">Default Program</th><th width="80" data-i18n="common.actions">Actions</th>
+                            <th><input type="checkbox" id="donor-select-all" title="Select All" data-i18n-title="common.select_all"></th>
+                            <th data-i18n="donor.col_name">Name</th><th data-i18n="donor.col_phone">Phone No.</th><th data-i18n="donor.col_prog">Default Program</th><th class="row-actions"><span class="visually-hidden" data-i18n="common.actions">Actions</span></th>
                         </tr></thead>
                         <tbody id="tbody-donor"></tbody>
                     </table>
@@ -375,18 +320,15 @@
         <!-- TAB: ALIAS -->
         <div class="subtab-panel" id="panel-alias">
             <div class="panel-toolbar">
-                <button class="btn btn-ghost btn-sm" id="btn-add-alias" title="Add Organization Alias" data-i18n-title="alias.add_title"><i class="fa-solid fa-plus"></i> <span class="btn-text" data-i18n="alias.add_btn">Add Alias</span></button>
-                <button class="btn btn-ghost btn-sm ms-auto" data-tutorial="alias" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span class="btn-text" data-i18n="common.how_it_works">How It Works</span></button>
+                <button class="btn btn-primary" id="btn-add-alias" title="Add Organization Alias" data-i18n-title="alias.add_title"><span data-i18n="alias.add_btn">Add Alias</span></button>
+                <button class="btn btn-quiet ms-auto" data-tutorial="alias" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
-            <div class="panel-hint-bar">
-                <span class="panel-hint" data-i18n="alias.hint">Institution/foundation names to strip from bank statement labels</span>
-            </div>
+            <p class="panel-hint" data-i18n="alias.hint">Institution/foundation names to strip from bank statement labels</p>
 
             <!-- Selection Status Banner -->
             <div class="master-selection-status hidden" id="alias-selection-status">
-                <span class="fw-semibold text-xs text-accent"><span id="alias-selected-badge">0 aliases selected</span></span>
-                <button class="btn btn-danger btn-xs" id="btn-batch-delete-alias" title="Delete Selected" data-i18n-title="common.delete_selected">
-                    <i class="fa-solid fa-trash-can"></i> <span class="btn-text" data-i18n="common.delete_selected">Delete Selected</span>
+                <span id="alias-selected-badge">0 aliases selected</span>
+                <button class="btn btn-danger btn-sm" id="btn-batch-delete-alias" title="Delete Selected" data-i18n-title="common.delete_selected"><span data-i18n="common.delete_selected">Delete Selected</span>
                 </button>
             </div>
 
@@ -397,13 +339,13 @@
         <div class="subtab-panel" id="panel-ai">
             <div class="panel-toolbar">
                 <span class="panel-hint" data-i18n="ai.hint">Layer 5: AI semantic matching for mutations not detected by Layers 0–4</span>
-                <button class="btn btn-ghost btn-sm ms-auto" data-tutorial="ai" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span data-i18n="common.how_it_works">How It Works</span></button>
+                <button class="btn btn-quiet ms-auto" data-tutorial="ai" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
             <div class="config-summary" id="ai-config-summary" aria-live="polite"></div>
             <div class="settings-card">
                 <div class="form-group">
-                    <label data-i18n="ai.lbl_provider">AI Provider / Mode</label>
-                    <div class="coa-dropdown-wrapper" id="wrapper-ai-mode" style="max-width: 420px;">
+                    <span class="form-label" data-i18n="ai.lbl_provider">AI provider</span>
+                    <div class="coa-dropdown-wrapper" id="wrapper-ai-mode">
                         <button type="button" class="coa-dropdown-trigger" id="trigger-ai-mode" aria-label="AI Provider / Mode" data-i18n-aria-label="ai.lbl_provider">
                             <span class="coa-trigger-text" id="text-ai-mode">OFF (Layers 0–4 only)</span>
                             <i class="fa-solid fa-chevron-down coa-chevron"></i>
@@ -415,31 +357,31 @@
                     </div>
                 </div>
                 <div class="form-group" id="group-ai-model">
-                    <label data-i18n-html="ai.lbl_model">AI Model Name <span class="text-muted text-xs">(optional, default: gemini-3.5-flash-lite / gpt-5.6-luna)</span></label>
+                    <label for="ai-model-name" data-i18n-html="ai.lbl_model">AI Model Name <span class="text-muted text-xs">(optional, default: gemini-3.5-flash-lite / gpt-5.6-luna)</span></label>
                     <input type="text" class="form-control" id="ai-model-name" placeholder="gemini-3.5-flash-lite">
                 </div>
                 <div class="form-group" id="group-api-key">
-                    <label data-i18n-html="ai.lbl_key">API Key <span class="text-muted text-xs">(stored locally and included in JSON backup)</span></label>
+                    <label for="ai-api-key" data-i18n-html="ai.lbl_key">API Key <span class="text-muted text-xs">(stored locally and included in JSON backup)</span></label>
                     <input type="password" class="form-control" id="ai-api-key" placeholder="AIzaSy... or sk-..." data-i18n-placeholder="ai.ph_key">
                 </div>
                 <div class="form-group" id="group-ollama-endpoint">
-                    <label data-i18n="ai.lbl_ollama">Ollama Endpoint</label>
+                    <label for="ollama-endpoint" data-i18n="ai.lbl_ollama">Ollama address</label>
                     <input type="text" class="form-control" id="ollama-endpoint" placeholder="http://localhost:11434/api/chat">
                 </div>
                 <div class="form-group">
-                    <label data-i18n-html="ai.lbl_threshold">Confidence Threshold <span class="text-muted text-xs">(min 0.80 for AI acceptance)</span></label>
+                    <label for="confidence-threshold" data-i18n-html="ai.lbl_threshold">Confidence threshold <span class="text-muted">(at least 0.80)</span></label>
                     <input type="number" class="form-control" id="confidence-threshold" min="0.80" max="1" step="0.05" value="0.80">
                 </div>
                 <div class="form-group">
-                    <label data-i18n-html="ai.lbl_org">Institution Name <span class="text-muted text-xs">(for amil identity & AI context)</span></label>
+                    <label for="org-name" data-i18n-html="ai.lbl_org">Institution Name <span class="text-muted text-xs">(for amil identity & AI context)</span></label>
                     <input type="text" class="form-control" id="org-name" placeholder="Amil Zakat Foundation..." data-i18n-placeholder="ai.ph_org">
                 </div>
                 <div class="d-flex gap-2 flex-wrap mt-3">
                     <button class="btn btn-primary" id="btn-save-ai">
-                        <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="ai.save_btn">Save AI Settings</span>
+                        <span data-i18n="ai.save_btn">Save AI Settings</span>
                     </button>
-                    <button class="btn btn-ghost" id="btn-test-ai">
-                        <i class="fa-solid fa-bolt"></i> <span data-i18n="ai.test_btn">Test AI Connection</span>
+                    <button class="btn" id="btn-test-ai">
+                        <span data-i18n="ai.test_btn">Test AI Connection</span>
                     </button>
                 </div>
             </div>
@@ -449,60 +391,60 @@
         <div class="subtab-panel" id="panel-backup">
             <div class="panel-toolbar">
                 <span class="panel-hint" data-i18n="backup.hint">Save & load all configurations, including AI settings and API keys</span>
-                <button class="btn btn-ghost btn-sm ms-auto" data-tutorial="backup" title="How this tab works" data-i18n-title="common.how_it_works_title"><i class="fa-solid fa-circle-question"></i> <span data-i18n="common.how_it_works">How It Works</span></button>
+                <button class="btn btn-quiet ms-auto" data-tutorial="backup" title="How this tab works" data-i18n-title="common.how_it_works_title"><span data-i18n="common.how_it_works">How It Works</span></button>
             </div>
             <div class="settings-card">
-                <div class="backup-actions">
+                <div>
                     <div class="backup-item">
                         <div class="backup-label" data-i18n="backup.export_lbl">Export all configurations and API keys to JSON</div>
-                        <button class="btn btn-ghost btn-sm" id="btn-export-json" title="Export Config JSON" data-i18n-title="backup.export_lbl">
-                            <i class="fa-solid fa-file-export"></i> <span class="btn-text" data-i18n="backup.export_btn">Export Config JSON</span>
+                        <button class="btn" id="btn-export-json" title="Export Config JSON" data-i18n-title="backup.export_lbl">
+                            <span data-i18n="backup.export_btn">Export Config JSON</span>
                         </button>
                     </div>
                     <div class="backup-item">
                         <div class="backup-label" data-i18n="backup.import_lbl">Import all configurations and API keys from JSON</div>
-                        <label class="btn btn-ghost btn-sm" title="Import Config JSON" data-i18n-title="backup.import_lbl">
-                            <i class="fa-solid fa-file-import"></i> <span class="btn-text" data-i18n="backup.import_btn">Import Config JSON</span>
+                        <label class="btn" title="Import Config JSON" data-i18n-title="backup.import_lbl" tabindex="0">
+                            <span data-i18n="backup.import_btn">Import Config JSON</span>
                             <input type="file" id="input-import-json" accept=".json" hidden>
                         </label>
                     </div>
                     <div class="backup-item">
                         <div class="backup-label" data-i18n="backup.restore_lbl">Restore configuration from before the last import</div>
-                        <button class="btn btn-ghost btn-sm" id="btn-restore-auto-backup" title="Restore Auto Backup" data-i18n-title="backup.restore_btn" disabled>
-                            <i class="fa-solid fa-clock-rotate-left"></i> <span class="btn-text" data-i18n="backup.restore_btn">Restore Auto Backup</span>
+                        <button class="btn" id="btn-restore-auto-backup" title="Restore Auto Backup" data-i18n-title="backup.restore_btn" disabled>
+                            <span data-i18n="backup.restore_btn">Restore Auto Backup</span>
                         </button>
                     </div>
                     <div class="backup-item hidden" id="unreadable-config">
                         <div class="backup-label text-rose" data-i18n="backup.unreadable_lbl">An earlier configuration could not be read, so defaults were loaded. A copy is kept here.</div>
-                        <button class="btn btn-ghost btn-sm" id="btn-download-unreadable" title="Download Copy" data-i18n-title="backup.unreadable_btn">
-                            <i class="fa-solid fa-download"></i> <span class="btn-text" data-i18n="backup.unreadable_btn">Download Copy</span>
+                        <button class="btn" id="btn-download-unreadable" title="Download Copy" data-i18n-title="backup.unreadable_btn">
+                            <span data-i18n="backup.unreadable_btn">Download Copy</span>
                         </button>
                     </div>
                     <div class="backup-item">
                         <div class="backup-label" data-i18n="audit.lbl">Check accounts, programs and keywords for settings that cannot work</div>
-                        <button class="btn btn-ghost btn-sm" id="btn-check-config" title="Check Configuration" data-i18n-title="audit.btn">
-                            <i class="fa-solid fa-list-check"></i> <span class="btn-text" data-i18n="audit.btn">Check Configuration</span>
+                        <button class="btn" id="btn-check-config" title="Check Configuration" data-i18n-title="audit.btn">
+                            <span data-i18n="audit.btn">Check Configuration</span>
                         </button>
                     </div>
                     <div class="backup-item">
                         <div class="backup-label" data-i18n="backup.learned_lbl">Clear remembered manual corrections (reused for identical descriptions)</div>
-                        <button class="btn btn-ghost btn-sm" id="btn-clear-learned" title="Clear Correction Memory" data-i18n-title="backup.learned_btn">
-                            <i class="fa-solid fa-eraser"></i> <span class="btn-text" data-i18n="backup.learned_btn">Clear Correction Memory</span>
+                        <button class="btn" id="btn-clear-learned" title="Clear Correction Memory" data-i18n-title="backup.learned_btn">
+                            <span data-i18n="backup.learned_btn">Clear Correction Memory</span>
                         </button>
                     </div>
-                    <div class="backup-item backup-item-danger">
+                    <div class="backup-item">
                         <div class="backup-label" data-i18n="backup.reset_lbl">Reset everything to built-in default data</div>
-                        <button class="btn btn-danger btn-sm" id="btn-reset-defaults" title="Reset to Default" data-i18n-title="backup.reset_btn">
-                            <i class="fa-solid fa-rotate-left"></i> <span class="btn-text" data-i18n="backup.reset_btn">Reset to Default</span>
+                        <button class="btn btn-danger" id="btn-reset-defaults" title="Reset to Default" data-i18n-title="backup.reset_btn">
+                            <span data-i18n="backup.reset_btn">Reset to Default</span>
                         </button>
                     </div>
                 </div>
             </div>
         </div>
-    </main>
+    </section>
 
     <!-- ═══════════ PAGE 2: UPLOAD ═══════════ -->
-    <main class="page hidden" id="page-upload">
+    <section class="page hidden" id="page-upload">
         <div class="page-header">
             <div>
                 <h1 class="page-title" data-i18n="upload.title">Upload Bank Statement</h1>
@@ -511,15 +453,13 @@
         </div>
 
         <div class="upload-area">
-            <div class="dropzone glass" id="dropzone">
-                <div class="dropzone-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
-                <p class="dropzone-text" data-i18n="upload.drop_text">Drag & drop bank statement file</p>
-                <p class="dropzone-subtext" data-i18n="upload.drop_sub">.xlsx or .csv · Max. 10,000 rows per session</p>
-                <button class="btn btn-primary mt-3" id="btn-browse">
-                    <i class="fa-solid fa-folder-open"></i> <span data-i18n="upload.browse_btn">Choose File</span>
-                </button>
+            <div class="dropzone" id="dropzone">
+                <p class="dropzone-text" data-i18n="upload.drop_text">Drop the bank statement here</p>
+                <p class="dropzone-subtext" data-i18n="upload.drop_sub">.xlsx or .csv, up to 10,000 rows</p>
+                <button class="btn btn-primary" id="btn-browse" data-i18n="upload.browse_btn">Choose File</button>
                 <input type="file" id="file-input" accept=".xlsx,.csv" hidden>
             </div>
+            <p class="upload-expects" id="upload-expects"><span data-i18n="upload.expects">The file needs a date, a description and an amount column. It is read in this browser.</span> <span class="hidden" id="upload-ai-note" data-i18n="upload.ai_note">AI is on, so descriptions that no rule recognises are sent to your AI provider.</span></p>
 
             <div class="progress-section hidden" id="progress-section">
                 <div class="progress-header">
@@ -530,247 +470,154 @@
                     <div class="progress-fill" id="progress-fill"></div>
                 </div>
                 <div class="layer-counters" id="layer-counters">
-                    <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="lc-EXPENSE">0</b></span>
-                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="lc-CAMPAIGN_TAIL">0</b></span>
-                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="lc-LEARNED">0</b></span>
-                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="lc-DONATUR_TETAP">0</b></span>
-                    <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="lc-KEYWORD">0</b></span>
-                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="lc-ORG_ALIAS">0</b></span>
-                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="lc-DONASI_UMUM">0</b></span>
-                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="lc-AI_SEMANTIC">0</b></span>
-                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="lc-UNAUTHORIZED_FALLBACK">0</b></span>
+                    <span class="layer-counter" data-layer="EXPENSE"><span data-i18n="layer.EXPENSE">Expense</span> <b id="lc-EXPENSE">0</b></span>
+                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span data-i18n="layer.LEARNED">Learned</span> <b id="lc-LEARNED">0</b></span>
+                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="lc-DONATUR_TETAP">0</b></span>
+                    <span class="layer-counter" data-layer="KEYWORD"><span data-i18n="layer.KEYWORD">Keyword</span> <b id="lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="lc-DONASI_UMUM">0</b></span>
+                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="lc-AI_SEMANTIC">0</b></span>
+                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>
             </div>
 
             <div class="upload-done hidden" id="upload-done">
-                <div class="done-icon"><i class="fa-solid fa-circle-check"></i></div>
-                <div class="done-text" id="done-text" data-i18n="upload.done_title">Classification complete</div>
-                <div class="layer-counters mt-3 mb-3" id="done-layer-counters">
-                    <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="done-lc-EXPENSE">0</b></span>
-                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="done-lc-CAMPAIGN_TAIL">0</b></span>
-                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="done-lc-LEARNED">0</b></span>
-                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="done-lc-DONATUR_TETAP">0</b></span>
-                    <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="done-lc-KEYWORD">0</b></span>
-                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="done-lc-ORG_ALIAS">0</b></span>
-                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="done-lc-DONASI_UMUM">0</b></span>
-                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="done-lc-AI_SEMANTIC">0</b></span>
-                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="done-lc-UNAUTHORIZED_FALLBACK">0</b></span>
+                <h2 class="done-text" id="done-text"></h2>
+                <p class="done-review" id="done-review"></p>
+                <div class="layer-counters" id="done-layer-counters">
+                    <span class="layer-counter" data-layer="EXPENSE"><span data-i18n="layer.EXPENSE">Expense</span> <b id="done-lc-EXPENSE">0</b></span>
+                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="done-lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span data-i18n="layer.LEARNED">Learned</span> <b id="done-lc-LEARNED">0</b></span>
+                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="done-lc-DONATUR_TETAP">0</b></span>
+                    <span class="layer-counter" data-layer="KEYWORD"><span data-i18n="layer.KEYWORD">Keyword</span> <b id="done-lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="done-lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="done-lc-DONASI_UMUM">0</b></span>
+                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="done-lc-AI_SEMANTIC">0</b></span>
+                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="done-lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>
                 <div class="done-actions">
-                    <button class="btn btn-primary" id="btn-goto-dashboard">
-                        <span data-i18n="upload.goto_dashboard">Open Dashboard</span> <i class="fa-solid fa-arrow-right"></i>
-                    </button>
-                    <button class="btn btn-ghost" id="btn-upload-another">
-                        <i class="fa-solid fa-plus"></i> <span data-i18n="upload.upload_another">Upload Another File</span>
-                    </button>
+                    <button class="btn btn-primary" id="btn-review-now"></button>
+                    <button class="btn" id="btn-goto-dashboard" data-i18n="upload.goto_dashboard">See all rows</button>
+                    <button class="btn btn-quiet" id="btn-upload-another" data-i18n="upload.upload_another">Upload Another File</button>
                 </div>
             </div>
         </div>
-    </main>
+    </section>
 
     <!-- ═══════════ PAGE 3: DASHBOARD ═══════════ -->
-    <main class="page hidden" id="page-dashboard">
+    <section class="page hidden" id="page-dashboard">
 
         <!-- Empty State -->
         <div class="empty-state-panel hidden" id="dashboard-empty-state">
-            <i class="fa-solid fa-inbox" style="font-size: 3rem; color: var(--muted); margin-bottom: 1rem;"></i>
-            <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem;" data-i18n="dash.empty_title">No Transaction Data Yet</h3>
-            <p class="text-muted" style="margin-bottom: 1.5rem;" data-i18n="dash.empty_sub">Upload a bank statement to start automated classification.</p>
-            <button class="btn btn-primary" onclick="document.getElementById('step-upload').click()">
-                <i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="dash.empty_btn">Upload Bank Statement</span>
-            </button>
+            <h1 data-i18n="dash.empty_title">No transactions yet</h1>
+            <p data-i18n="dash.empty_sub">Upload a bank statement. Rows with a clear purpose get an account; the rest wait here for your decision.</p>
+            <button class="btn btn-primary" onclick="document.getElementById('step-upload').click()" data-i18n="dash.empty_btn">Upload a statement</button>
         </div>
 
         <!-- Dashboard Content -->
         <div id="dashboard-content">
-        <!-- Stat Cards -->
-        <div class="stats-grid" id="stats-grid">
-            <div class="stat-card glass">
-                <div class="stat-icon text-emerald"><i class="fa-solid fa-arrow-trend-up"></i></div>
-                <div class="stat-label" data-i18n="dash.stat_inflow">Total Inflow</div>
-                <div class="stat-value text-emerald" id="stat-inflow">Rp 0</div>
+
+        <div class="review-head">
+            <div>
+                <h1 class="page-title" id="review-title"></h1>
+                <p class="page-subtitle" id="review-subtitle"></p>
             </div>
-            <div class="stat-card glass">
-                <div class="stat-icon text-rose"><i class="fa-solid fa-arrow-trend-down"></i></div>
-                <div class="stat-label" data-i18n="dash.stat_expense">Total Outflow</div>
-                <div class="stat-value text-rose" id="stat-expense">Rp 0</div>
-            </div>
-            <div class="stat-card glass">
-                <div class="stat-icon text-cyan"><i class="fa-solid fa-equals"></i></div>
-                <div class="stat-label" data-i18n="dash.stat_net">Net Balance (In − Out)</div>
-                <div class="stat-value" id="stat-net">Rp 0</div>
-            </div>
-            <div class="stat-card glass">
-                <div class="stat-icon text-emerald"><i class="fa-solid fa-circle-check"></i></div>
-                <div class="stat-label" data-i18n="dash.stat_classified">Classified</div>
-                <div class="stat-value" id="stat-classified">0</div>
-            </div>
-            <div class="stat-card glass" id="card-stat-unauthorized" style="cursor: pointer;" title="Click to filter Unauthorized status" data-i18n-title="dash.stat_unauth_title">
-                <div class="stat-icon text-warning"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                <div class="stat-label" data-i18n="dash.stat_unauth">Needs Review (Unauthorized)</div>
-                <div class="stat-value text-warning" id="stat-unauthorized">0</div>
-            </div>
+            <button class="btn btn-primary" id="btn-review-toggle"></button>
         </div>
 
-        <!-- Charts Row -->
-        <div class="charts-row">
-            <div class="card chart-card">
-                <div class="card-header-flex">
-                    <h3><i class="fa-solid fa-ranking-star text-emerald"></i> <span data-i18n="chart.top5_title">Top 5 Inflow by Program</span></h3>
-                    <span class="text-muted text-xs" id="top5-subtitle" data-i18n="chart.top5_sub">by total incoming amount</span>
-                </div>
-                <div class="top5-split">
-                    <div class="top5-canvas-wrap"><canvas id="chart-top5"></canvas></div>
-                    <div class="top5-legend" id="top5-legend"></div>
-                </div>
-            </div>
-            <div class="card chart-card">
-                <div class="card-header-flex">
-                    <h3><i class="fa-solid fa-chart-pie text-cyan"></i> <span data-i18n="chart.cat_title">Fund Category Distribution</span></h3>
-                    <span class="text-muted text-xs" id="cat-subtitle" data-i18n="chart.cat_sub">% of total receipts</span>
-                </div>
-                <div class="cat-split">
-                    <div class="cat-canvas-wrap"><canvas id="chart-cat"></canvas></div>
-                    <div class="cat-legend" id="cat-legend"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Period filter + Export -->
-        <div class="reporting-filter-card">
-            <div class="filter-row-compact">
-                <!-- 1. LEFT: Period -->
-                <div class="filter-group-item filter-period-item">
-                    <label><i class="fa-regular fa-calendar"></i> <span data-i18n="filter.period">Period:</span></label>
-                    <div class="coa-dropdown-wrapper" id="wrapper-report-period">
-                        <button type="button" class="coa-dropdown-trigger" id="trigger-report-period" aria-label="Period" data-i18n-aria-label="filter.period">
-                            <span class="coa-trigger-text" id="text-report-period">All Time</span>
-                            <i class="fa-solid fa-chevron-down coa-chevron"></i>
-                        </button>
-                        <div class="coa-dropdown-menu hidden" id="menu-report-period">
-                            <div class="coa-dropdown-list" id="list-report-period"></div>
-                        </div>
-                        <input type="hidden" id="report-period-select" value="ALL">
-                    </div>
-                </div>
-                
-                <!-- 2. MIDDLE: Category / Status -->
-                <div class="filter-group-item filter-category-item">
-                    <label><i class="fa-solid fa-layer-group"></i> <span data-i18n="filter.category">Category / Status:</span></label>
-                    <div class="coa-dropdown-wrapper" id="wrapper-report-category">
-                        <button type="button" class="coa-dropdown-trigger" id="trigger-report-category" aria-label="Category / Status" data-i18n-aria-label="filter.category">
-                            <span class="coa-trigger-text" id="text-report-category">All Categories & Status</span>
-                            <i class="fa-solid fa-chevron-down coa-chevron"></i>
-                        </button>
-                        <div class="coa-dropdown-menu hidden" id="menu-report-category">
-                            <div class="coa-dropdown-search-box">
-                                <i class="fa-solid fa-magnifying-glass"></i>
-                                <input type="text" placeholder="Search status / filter..." data-i18n-placeholder="filter.cat_search_ph" class="coa-dropdown-search-input" id="search-report-category">
-                            </div>
-                            <div class="coa-dropdown-list" id="list-report-category"></div>
-                        </div>
-                        <input type="hidden" id="report-category-select" value="ALL">
-                    </div>
-                </div>
-
-                <!-- 3. RIGHT: Search -->
-                <div class="filter-group-item search-item">
-                    <label><i class="fa-solid fa-magnifying-glass"></i> <span data-i18n="filter.search_lbl">Search Mutation:</span></label>
-                    <div class="search-bar-unified">
-                        <i class="fa-solid fa-magnifying-glass search-bar-icon"></i>
-                        <input type="text" class="search-bar-input" id="report-search-input" placeholder="Search description, COA code, account..." data-i18n-placeholder="filter.search_ph">
-                        <span class="search-count-pill hidden" id="search-result-count"></span>
-                        <button type="button" class="search-clear-btn hidden" id="btn-clear-search" title="Clear search" data-i18n-title="filter.clear_search">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                        <div class="search-scope-wrapper" id="wrapper-search-scope">
-                            <button type="button" class="search-scope-btn" id="trigger-search-scope" title="Search scope" data-i18n-title="filter.scope_title">
-                                <i class="fa-solid fa-sliders"></i>
-                                <span class="search-scope-label" id="label-search-scope" data-i18n="filter.scope_all_short">All</span>
-                                <i class="fa-solid fa-chevron-down text-xs" style="font-size:0.65rem;"></i>
-                            </button>
-                            <div class="search-scope-menu hidden" id="menu-search-scope">
-                                <div class="search-scope-header" data-i18n="filter.scope_header">Search By:</div>
-                                <button type="button" class="search-scope-item selected" data-scope="ALL">
-                                    <i class="fa-solid fa-asterisk"></i>
-                                    <span data-i18n="filter.scope_all">All Fields</span>
-                                    <i class="fa-solid fa-check scope-check"></i>
-                                </button>
-                                <button type="button" class="search-scope-item" data-scope="COA">
-                                    <i class="fa-solid fa-hashtag"></i>
-                                    <span data-i18n="filter.scope_coa">COA Code</span>
-                                    <i class="fa-solid fa-check scope-check"></i>
-                                </button>
-                                <button type="button" class="search-scope-item" data-scope="COA_NAME">
-                                    <i class="fa-solid fa-book-bookmark"></i>
-                                    <span data-i18n="filter.scope_coa_name">COA Account Name</span>
-                                    <i class="fa-solid fa-check scope-check"></i>
-                                </button>
-                                <button type="button" class="search-scope-item" data-scope="LABEL">
-                                    <i class="fa-solid fa-comment-dots"></i>
-                                    <span data-i18n="filter.scope_label">Description / Donor</span>
-                                    <i class="fa-solid fa-check scope-check"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <input type="hidden" id="report-search-scope" value="ALL">
-                    </div>
-                </div>
-
-                <!-- Export Actions -->
-                <div class="filter-group-item export-group-item">
-                    <label class="d-none-sm">&nbsp;</label>
-                    <div class="export-btns-wrap">
-                        <button class="btn btn-success btn-sm" id="btn-export-xlsx" title="Download Sharia Accounting Journal (.xlsx — SIAK &amp; Odoo Ready)" data-i18n-title="filter.export_xlsx_title">
-                            <i class="fa-solid fa-file-excel"></i> <span class="btn-text" data-i18n="filter.export_xlsx">Export Journal</span>
-                        </button>
-                        <button class="btn btn-ghost btn-sm" id="btn-export-csv2" title="Download CSV format" data-i18n-title="filter.export_csv_title">
-                            <i class="fa-solid fa-file-csv"></i> <span class="btn-text">.csv</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div class="date-range-row hidden" id="custom-date-row">
-                <label data-i18n="filter.from">From:</label>
-                <input type="date" class="form-control form-control-sm" id="date-from">
-                <label data-i18n="filter.to">To:</label>
-                <input type="date" class="form-control form-control-sm" id="date-to">
-                <button class="btn btn-ghost btn-sm" id="btn-apply-date" title="Apply" data-i18n-title="common.apply"><i class="fa-solid fa-check"></i> <span class="btn-text" data-i18n="common.apply">Apply</span></button>
-            </div>
+        <div class="summary">
+            <dl class="totals">
+                <div><dt data-i18n="dash.stat_inflow">Money in</dt><dd id="stat-inflow">Rp 0</dd></div>
+                <div><dt data-i18n="dash.stat_expense">Money out</dt><dd id="stat-expense">Rp 0</dd></div>
+                <div><dt data-i18n="dash.stat_net">Net</dt><dd id="stat-net">Rp 0</dd></div>
+            </dl>
+            <section>
+                <h2 data-i18n="chart.cat_title">Money in by fund</h2>
+                <div class="fund-band" id="fund-band" role="img"></div>
+                <ul class="fund-list" id="fund-list"></ul>
+            </section>
+            <section>
+                <h2 data-i18n="chart.top5_title">Largest programs</h2>
+                <ul class="program-list" id="program-list"></ul>
+            </section>
         </div>
 
         <!-- Selection Status Banner -->
         <div class="master-selection-status hidden" id="selection-banner">
-            <span class="fw-semibold text-xs text-accent"><span id="selected-count-badge">0 transactions selected</span></span>
+            <span id="selected-count-badge">0 transactions selected</span>
             <div class="selection-actions-wrap">
-                <button class="btn btn-warning btn-xs hidden" id="btn-bulk-rescan" title="Rescan selected transactions using the latest 5-layer rules" data-i18n-title="bulk.rescan_title">
-                    <i class="fa-solid fa-arrows-rotate"></i> <span class="btn-text" data-i18n="bulk.rescan">Rescan 5-Layer</span>
+                <button class="btn btn-sm hidden" id="btn-bulk-rescan" title="Rescan selected transactions using the latest 5-layer rules" data-i18n-title="bulk.rescan_title"><span data-i18n="bulk.rescan">Rescan 5-Layer</span>
                 </button>
-                <button class="btn btn-primary btn-xs hidden" id="btn-bulk-general" title="Assign selected transactions to General Infaq COA" data-i18n-title="bulk.general_title">
-                    <i class="fa-solid fa-check"></i> <span class="btn-text" data-i18n="bulk.general">General Infaq</span>
+                <button class="btn btn-primary btn-sm hidden" id="btn-bulk-general" title="Assign selected transactions to General Infaq COA" data-i18n-title="bulk.general_title"><span data-i18n="bulk.general">General Infaq</span>
                 </button>
-                <button class="btn btn-danger btn-xs" id="btn-bulk-delete" title="Delete all selected transactions" data-i18n-title="bulk.delete_all_title">
-                    <i class="fa-solid fa-trash-can"></i> <span class="btn-text" data-i18n="bulk.delete_all">Delete All</span>
+                <button class="btn btn-danger btn-sm" id="btn-bulk-delete" title="Delete all selected transactions" data-i18n-title="bulk.delete_all_title"><span data-i18n="bulk.delete_all">Delete All</span>
                 </button>
             </div>
         </div>
 
         <!-- Table Card -->
-        <div class="table-card mt-2">
-            <div class="table-header-toolbar">
-                <div class="reporting-pagination-info text-muted text-xs" id="reporting-top-pagination-info"></div>
-                <div class="mobile-table-hint text-xs text-accent"><i class="fa-solid fa-arrows-left-right"></i> <span data-i18n="table.swipe_hint">Swipe table</span></div>
-                <button class="btn btn-warning btn-xs hidden" id="btn-rescan-unauthorized" title="Rescan all Unauthorized transactions using the latest 5-layer rules" data-i18n-title="bulk.rescan_unauth_title">
-                    <i class="fa-solid fa-arrows-rotate"></i> <span class="btn-text" data-i18n="bulk.rescan">Rescan 5-Layer</span>
-                </button>
-                <div class="table-mode-controls ms-auto">
-                    <button class="btn btn-outline btn-xs" id="btn-toggle-table-mode" title="Click to toggle Compact / Detailed mode" data-i18n-title="table.mode_title">
-                        <i class="fa-solid fa-list"></i> <span id="toggle-mode-text" class="btn-text">Compact</span>
-                    </button>
-                    <button class="btn btn-outline btn-xs" id="btn-upload-new" title="Upload New Bank Statement" data-i18n-title="table.upload_new_title">
-                        <i class="fa-solid fa-cloud-arrow-up"></i> <span class="btn-text" data-i18n="table.upload_new">New Upload</span>
-                    </button>
+        <div class="table-card" id="transactions-card">
+            <div class="filter-row">
+                <div class="search-bar-unified">
+                    <i class="fa-solid fa-magnifying-glass search-bar-icon"></i>
+                    <input type="text" class="search-bar-input" id="report-search-input" placeholder="Search description, COA code, account..." data-i18n-placeholder="filter.search_ph" aria-label="Search transactions" data-i18n-aria-label="filter.search_lbl">
+                    <span class="search-count-pill hidden" id="search-result-count"></span>
+                    <button type="button" class="search-clear-btn hidden" id="btn-clear-search" title="Clear search" aria-label="Clear search" data-i18n-title="filter.clear_search" data-i18n-aria-label="filter.clear_search"><i class="fa-solid fa-xmark"></i></button>
+                    <div class="search-scope-wrapper" id="wrapper-search-scope">
+                        <button type="button" class="search-scope-btn" id="trigger-search-scope" title="Search scope" data-i18n-title="filter.scope_title">
+                            <span id="label-search-scope" data-i18n="filter.scope_all_short">All</span><i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                        <div class="search-scope-menu hidden" id="menu-search-scope">
+                                <button type="button" class="search-scope-item selected" data-scope="ALL"><span data-i18n="filter.scope_all">All Fields</span><i class="fa-solid fa-check scope-check"></i></button>
+                                <button type="button" class="search-scope-item" data-scope="COA"><span data-i18n="filter.scope_coa">COA Code</span><i class="fa-solid fa-check scope-check"></i></button>
+                                <button type="button" class="search-scope-item" data-scope="COA_NAME"><span data-i18n="filter.scope_coa_name">COA Account Name</span><i class="fa-solid fa-check scope-check"></i></button>
+                                <button type="button" class="search-scope-item" data-scope="LABEL"><span data-i18n="filter.scope_label">Description / Donor</span><i class="fa-solid fa-check scope-check"></i></button>
+                        </div>
+                    </div>
+                    <input type="hidden" id="report-search-scope" value="ALL">
                 </div>
+
+                <div class="coa-dropdown-wrapper filter-period" id="wrapper-report-period">
+                    <button type="button" class="coa-dropdown-trigger" id="trigger-report-period" aria-label="Period" data-i18n-aria-label="filter.period">
+                        <span class="coa-trigger-text" id="text-report-period">All Time</span>
+                        <i class="fa-solid fa-chevron-down coa-chevron"></i>
+                    </button>
+                    <div class="coa-dropdown-menu hidden" id="menu-report-period"><div class="coa-dropdown-list" id="list-report-period"></div></div>
+                    <input type="hidden" id="report-period-select" value="ALL">
+                </div>
+
+                <div class="coa-dropdown-wrapper filter-category" id="wrapper-report-category">
+                    <button type="button" class="coa-dropdown-trigger" id="trigger-report-category" aria-label="Status" data-i18n-aria-label="filter.category">
+                        <span class="coa-trigger-text" id="text-report-category">All statuses</span>
+                        <i class="fa-solid fa-chevron-down coa-chevron"></i>
+                    </button>
+                    <div class="coa-dropdown-menu hidden" id="menu-report-category">
+                        <div class="coa-dropdown-search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" placeholder="Search status" data-i18n-placeholder="filter.cat_search_ph" class="coa-dropdown-search-input" id="search-report-category">
+                        </div>
+                        <div class="coa-dropdown-list" id="list-report-category"></div>
+                    </div>
+                    <input type="hidden" id="report-category-select" value="ALL">
+                </div>
+
+                <button class="btn" id="btn-export-xlsx" title="Download the journal as .xlsx for SIAK or Odoo" data-i18n-title="filter.export_xlsx_title" data-i18n="filter.export_xlsx">Export journal</button>
+                <button class="btn" id="btn-export-csv2" title="Download the journal as .csv" data-i18n-title="filter.export_csv_title">CSV</button>
+            </div>
+
+            <div class="date-range-row hidden" id="custom-date-row">
+                <label for="date-from" data-i18n="filter.from">From</label>
+                <input type="date" class="form-control" id="date-from">
+                <label for="date-to" data-i18n="filter.to">to</label>
+                <input type="date" class="form-control" id="date-to">
+                <button class="btn" id="btn-apply-date" data-i18n="common.apply">Apply</button>
+            </div>
+
+            <div class="table-header-toolbar">
+                <span id="reporting-top-pagination-info"></span>
+                <button class="btn btn-quiet btn-sm hidden" id="btn-rescan-unauthorized" title="Run the current rules again on every row that needs review" data-i18n-title="bulk.rescan_unauth_title"><span data-i18n="bulk.rescan">Classify again</span></button>
+                <button class="btn btn-quiet btn-sm ms-auto" id="btn-toggle-table-mode" title="Switch between short and full rows" data-i18n-title="table.mode_title"><span id="toggle-mode-text">Show full rows</span></button>
             </div>
 
             <div class="global-selection-banner hidden" id="global-selection-banner"></div>
@@ -779,33 +626,13 @@
                 <table class="data-table table-compact-mode" id="transactions-table">
                     <thead>
                         <tr>
-                            <th style="width: 44px; text-align: center;"><input type="checkbox" id="report-select-all" title="Select All" data-i18n-title="common.select_all"></th>
-                            <th style="width: 48px;" data-i18n="table.col_no">No</th>
-                            <th width="11%" class="th-sortable" data-sort="date" title="Click to sort by date" data-i18n-title="table.sort_date">
-                                <div class="th-inner">
-                                    <span data-i18n="table.col_date">Date</span>
-                                    <i class="fa-solid fa-sort-down sort-icon active" id="sort-icon-date"></i>
-                                </div>
-                            </th>
-                            <th width="14%" class="th-sortable" data-sort="amount" title="Click to sort by amount" data-i18n-title="table.sort_amount">
-                                <div class="th-inner">
-                                    <span data-i18n="table.col_amount">Amount (Rp)</span>
-                                    <i class="fa-solid fa-sort sort-icon" id="sort-icon-amount"></i>
-                                </div>
-                            </th>
-                            <th width="30%" class="th-sortable" data-sort="label" title="Click to sort by description" data-i18n-title="table.sort_label">
-                                <div class="th-inner">
-                                    <span data-i18n="table.col_label">Statement Description</span>
-                                    <i class="fa-solid fa-sort sort-icon" id="sort-icon-label"></i>
-                                </div>
-                            </th>
-                            <th width="22%" class="th-sortable" data-sort="coa" title="Click to sort by COA" data-i18n-title="table.sort_coa">
-                                <div class="th-inner">
-                                    <span data-i18n="table.col_coa">COA Allocation</span>
-                                    <i class="fa-solid fa-sort sort-icon" id="sort-icon-coa"></i>
-                                </div>
-                            </th>
-                            <th width="18%" data-i18n-html="table.col_layer">Layer &amp; AI Rationale</th>
+                            <th><input type="checkbox" id="report-select-all" title="Select All" aria-label="Select All" data-i18n-title="common.select_all" data-i18n-aria-label="common.select_all"></th>
+                            <th class="num" style="width: 3rem" data-i18n="table.col_no">No</th>
+                            <th style="width: 6.75rem" data-sort="date" aria-sort="descending"><button type="button" class="th-sort"><span data-i18n="table.col_date">Date</span><i class="fa-solid fa-sort-down sort-icon active" id="sort-icon-date"></i></button></th>
+                            <th style="width: auto" data-sort="label" aria-sort="none"><button type="button" class="th-sort"><span data-i18n="table.col_label">Statement description</span><i class="fa-solid fa-sort sort-icon" id="sort-icon-label"></i></button></th>
+                            <th style="width: 8.75rem" class="num" data-sort="amount" aria-sort="none"><button type="button" class="th-sort"><span data-i18n="table.col_amount">Amount</span><i class="fa-solid fa-sort sort-icon" id="sort-icon-amount"></i></button></th>
+                            <th style="width: 27%" data-sort="coa" aria-sort="none"><button type="button" class="th-sort"><span data-i18n="table.col_coa">Account</span><i class="fa-solid fa-sort sort-icon" id="sort-icon-coa"></i></button></th>
+                            <th style="width: 18%" data-i18n="table.col_layer">Decided by</th>
                         </tr>
                     </thead>
                     <tbody id="transactions-tbody">
@@ -816,51 +643,39 @@
 
             <div id="reporting-pagination-container"></div>
 
-            <div class="reporting-footer-bar">
-                <div class="total-dana-item">
-                    <span class="label" data-i18n="table.footer_inflow">Total Inflow:</span>
-                    <span class="val text-emerald" id="report-total-inflow">Rp 0</span>
-                </div>
-                <div class="total-dana-item">
-                    <span class="label" data-i18n="table.footer_outflow">Total Outflow:</span>
-                    <span class="val text-rose" id="report-total-outflow">Rp 0</span>
-                </div>
-                <div class="total-dana-item">
-                    <span class="label" data-i18n="table.footer_rows">Total Rows:</span>
-                    <span class="val" id="report-total-rows">0 Rows</span>
-                </div>
-            </div>
+            
         </div>
         </div><!-- /#dashboard-content -->
-    </main>
+    </section>
 
+</main>
 </div><!-- /#app -->
 
 <!-- ═══════════ MODALS ═══════════ -->
 
 <!-- Modal: Add/Edit COA -->
 <div class="modal-overlay hidden" id="modal-coa">
-    <div class="modal-card glass">
+    <div class="modal-card">
         <div class="modal-head">
             <h2 id="modal-coa-title">Add COA</h2>
-            <button class="modal-close" data-close="modal-coa">&times;</button>
+            <button class="btn-icon-sm" data-close="modal-coa" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="coa-edit-idx">
             <div class="form-group">
-                <label data-i18n-html="coa.lbl_code">Account Code <span class="text-danger">*</span></label>
+                <label for="coa-code" data-i18n-html="coa.lbl_code">Account Code <span class="text-danger">*</span></label>
                 <input type="text" inputmode="decimal" class="form-control" id="coa-code" placeholder="40201001 / 4.1.01.001" maxlength="24" required>
             </div>
             <div class="form-group">
-                <label data-i18n-html="coa.lbl_name">Account Name <span class="text-danger">*</span></label>
+                <label for="coa-name" data-i18n-html="coa.lbl_name">Account Name <span class="text-danger">*</span></label>
                 <input type="text" class="form-control" id="coa-name" placeholder="General Infaq Receipts" data-i18n-placeholder="coa.ph_name" maxlength="120" required>
             </div>
             <div class="form-group">
-                <label data-i18n="coa.lbl_cat">Category</label>
+                <label for="coa-category" data-i18n="coa.lbl_cat">Category</label>
                 <input type="text" class="form-control" id="coa-category" placeholder="UMUM" maxlength="50">
             </div>
             <div class="modal-footer-actions">
-                <button class="btn btn-ghost" data-close="modal-coa" data-i18n="common.cancel">Cancel</button>
+                <button class="btn" data-close="modal-coa" data-i18n="common.cancel">Cancel</button>
                 <button class="btn btn-primary" id="btn-save-coa" data-i18n="common.save">Save</button>
             </div>
         </div>
@@ -869,23 +684,23 @@
 
 <!-- Modal: Add/Edit Program -->
 <div class="modal-overlay hidden" id="modal-program">
-    <div class="modal-card glass">
+    <div class="modal-card">
         <div class="modal-head">
             <h2 id="modal-program-title">Add Program</h2>
-            <button class="modal-close" data-close="modal-program">&times;</button>
+            <button class="btn-icon-sm" data-close="modal-program" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="program-edit-idx">
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_id">Program ID <span class="text-danger">*</span> <span class="text-muted text-xs">(lowercase, numbers, hyphens)</span></label>
+                <label for="program-id" data-i18n-html="prog.lbl_id">Program ID <span class="text-danger">*</span> <span class="text-muted text-xs">(lowercase, numbers, hyphens)</span></label>
                 <input type="text" class="form-control" id="program-id" placeholder="prog-sdq-umum" maxlength="50" pattern="[a-zA-Z0-9_\-]+" required>
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_name">Program Name <span class="text-danger">*</span></label>
+                <label for="program-name" data-i18n-html="prog.lbl_name">Program Name <span class="text-danger">*</span></label>
                 <input type="text" class="form-control" id="program-name" placeholder="General Infaq & Sadaqah" data-i18n-placeholder="prog.ph_name" maxlength="120" required>
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_coa">COA Code <span class="text-danger">*</span></label>
+                <span class="form-label" data-i18n-html="prog.lbl_coa">COA Code <span class="text-danger">*</span></span>
                 <div class="coa-dropdown-wrapper" id="wrapper-program-coa">
                     <button type="button" class="coa-dropdown-trigger" id="trigger-program-coa" aria-label="COA Code" data-i18n-aria-label="prog.lbl_coa">
                         <span class="coa-trigger-text" id="text-program-coa" data-i18n="syscoa.select_ph">Select COA Account...</span>
@@ -902,7 +717,7 @@
                 </div>
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_parent">Parent Category <span class="text-muted text-xs">(optional — parent program for hierarchy)</span></label>
+                <span class="form-label" data-i18n-html="prog.lbl_parent">Parent program <span class="text-muted">(optional)</span></span>
                 <div class="coa-dropdown-wrapper" id="wrapper-program-parent-coa">
                     <button type="button" class="coa-dropdown-trigger" id="trigger-program-parent-coa" aria-label="Parent Category" data-i18n-aria-label="prog.lbl_parent">
                         <span class="coa-trigger-text" id="text-program-parent-coa" data-i18n="prog.parent_ph">-- No Parent / Standalone --</span>
@@ -919,19 +734,19 @@
                 </div>
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_tail">Amount Tail Code <span class="text-muted text-xs">(3–6 digits)</span></label>
+                <label for="program-tail" data-i18n-html="prog.lbl_tail">Amount Tail Code <span class="text-muted text-xs">(3–6 digits)</span></label>
                 <input type="text" class="form-control" id="program-tail" placeholder="201" maxlength="10">
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_kw">Keywords <span class="text-muted text-xs">(separate with semicolons)</span></label>
+                <label for="program-keywords" data-i18n-html="prog.lbl_kw">Keywords <span class="text-muted text-xs">(separate with semicolons)</span></label>
                 <input type="text" class="form-control" id="program-keywords" placeholder="sadaqah;infaq;charity" data-i18n-placeholder="prog.ph_kw" maxlength="300">
             </div>
             <div class="form-group">
-                <label data-i18n-html="prog.lbl_desc">Description <span class="text-muted text-xs">(for AI context)</span></label>
+                <label for="program-desc" data-i18n-html="prog.lbl_desc">Description <span class="text-muted text-xs">(for AI context)</span></label>
                 <textarea class="form-control" id="program-desc" rows="2" maxlength="500"></textarea>
             </div>
             <div class="modal-footer-actions">
-                <button class="btn btn-ghost" data-close="modal-program" data-i18n="common.cancel">Cancel</button>
+                <button class="btn" data-close="modal-program" data-i18n="common.cancel">Cancel</button>
                 <button class="btn btn-primary" id="btn-save-program" data-i18n="common.save">Save</button>
             </div>
         </div>
@@ -940,23 +755,23 @@
 
 <!-- Modal: Add/Edit Donor -->
 <div class="modal-overlay hidden" id="modal-donor">
-    <div class="modal-card glass">
+    <div class="modal-card">
         <div class="modal-head">
             <h2 id="modal-donor-title">Add Donor</h2>
-            <button class="modal-close" data-close="modal-donor">&times;</button>
+            <button class="btn-icon-sm" data-close="modal-donor" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <input type="hidden" id="donor-edit-idx">
             <div class="form-group">
-                <label data-i18n-html="donor.lbl_name">Donor Name <span class="text-danger">*</span></label>
+                <label for="donor-name" data-i18n-html="donor.lbl_name">Donor Name <span class="text-danger">*</span></label>
                 <input type="text" class="form-control" id="donor-name" placeholder="Budi Santoso" maxlength="100" required>
             </div>
             <div class="form-group">
-                <label data-i18n-html="donor.lbl_phone">Phone No. <span class="text-muted text-xs">(08xx or 628xx format)</span></label>
+                <label for="donor-phone" data-i18n-html="donor.lbl_phone">Phone No. <span class="text-muted text-xs">(08xx or 628xx format)</span></label>
                 <input type="tel" class="form-control" id="donor-phone" placeholder="08123456789" maxlength="25">
             </div>
             <div class="form-group">
-                <label data-i18n="donor.lbl_prog">Default Program</label>
+                <span class="form-label" data-i18n="donor.lbl_prog">Default Program</span>
                 <div class="coa-dropdown-wrapper" id="wrapper-donor-program">
                     <button type="button" class="coa-dropdown-trigger" id="trigger-donor-program" aria-label="Default Program" data-i18n-aria-label="donor.lbl_prog">
                         <span class="coa-trigger-text" id="text-donor-program" data-i18n="donor.prog_ph">-- General Donation / No Program --</span>
@@ -973,7 +788,7 @@
                 </div>
             </div>
             <div class="modal-footer-actions">
-                <button class="btn btn-ghost" data-close="modal-donor" data-i18n="common.cancel">Cancel</button>
+                <button class="btn" data-close="modal-donor" data-i18n="common.cancel">Cancel</button>
                 <button class="btn btn-primary" id="btn-save-donor" data-i18n="common.save">Save</button>
             </div>
         </div>
@@ -982,18 +797,18 @@
 
 <!-- Modal: Keyword Review (AI) -->
 <div class="modal-overlay hidden" id="modal-keyword-review">
-  <div class="modal-card glass" style="max-width: 700px;">
+  <div class="modal-card modal-wide">
     <div class="modal-head">
-      <h2><i class="fa-solid fa-wand-magic-sparkles text-accent"></i> <span data-i18n="prog.kw_title">Keyword Analysis</span></h2>
-      <button class="modal-close" data-close="modal-keyword-review">&times;</button>
+      <h2><span data-i18n="prog.kw_title">Keyword Analysis</span></h2>
+      <button class="btn-icon-sm" data-close="modal-keyword-review" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <div class="modal-body" id="keyword-review-content" style="max-height: 60vh; overflow-y: auto;">
+    <div class="modal-body" id="keyword-review-content">
       <p class="text-muted text-xs" data-i18n="prog.kw_loading">Loading AI suggestions...</p>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-ghost" data-close="modal-keyword-review" data-i18n="common.cancel">Cancel</button>
+      <button class="btn" data-close="modal-keyword-review" data-i18n="common.cancel">Cancel</button>
       <button class="btn btn-primary" id="btn-apply-keyword-suggestions">
-        <i class="fa-solid fa-check"></i> <span class="btn-text" data-i18n="prog.kw_apply">Apply Suggestions</span>
+        <span data-i18n="prog.kw_apply">Apply Suggestions</span>
       </button>
     </div>
   </div>
@@ -1001,22 +816,22 @@
 
 <!-- Modal: Master Data Import Mode (Replace vs Merge) -->
 <div class="modal-overlay hidden" id="modal-master-import-mode">
-    <div class="modal-card glass" style="max-width:560px">
+    <div class="modal-card">
         <div class="modal-head">
-            <h2><i class="fa-solid fa-file-import text-accent"></i> <span data-i18n="modal.import_mode_title">Master Data Import Options</span></h2>
-            <button class="modal-close" data-close="modal-master-import-mode">&times;</button>
+            <h2><span data-i18n="modal.import_mode_title">Master Data Import Options</span></h2>
+            <button class="btn-icon-sm" data-close="modal-master-import-mode" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <p class="text-muted mb-3" id="master-import-prompt-text" data-i18n="modal.import_mode_prompt">
                 File is ready to import. How should existing data in the system be handled?
             </p>
             <div class="modal-footer-actions">
-                <button class="btn btn-ghost" data-close="modal-master-import-mode" data-i18n="common.cancel">Cancel</button>
+                <button class="btn" data-close="modal-master-import-mode" data-i18n="common.cancel">Cancel</button>
                 <button class="btn btn-primary" id="btn-master-import-merge">
-                    <i class="fa-solid fa-plus"></i> <span data-i18n="modal.import_merge">Add / Merge</span>
+                    <span data-i18n="modal.import_merge">Add / Merge</span>
                 </button>
                 <button class="btn btn-danger" id="btn-master-import-replace">
-                    <i class="fa-solid fa-rotate"></i> <span data-i18n="modal.import_replace">Replace (Clear Old)</span>
+                    <span data-i18n="modal.import_replace">Replace (Clear Old)</span>
                 </button>
             </div>
         </div>
@@ -1025,10 +840,10 @@
 
 <!-- Modal: Configuration check -->
 <div class="modal-overlay hidden" id="modal-config-check">
-    <div class="modal-card glass" style="max-width:680px">
+    <div class="modal-card modal-wide">
         <div class="modal-head">
-            <h2><i class="fa-solid fa-list-check text-accent"></i> <span data-i18n="audit.title">Configuration Check</span></h2>
-            <button class="modal-close" data-close="modal-config-check">&times;</button>
+            <h2><span data-i18n="audit.title">Configuration Check</span></h2>
+            <button class="btn-icon-sm" data-close="modal-config-check" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <div id="config-check-body"></div>
@@ -1041,10 +856,10 @@
 
 <!-- Modal: Replace/Merge -->
 <div class="modal-overlay hidden" id="modal-replace-merge">
-    <div class="modal-card glass" style="max-width:560px">
+    <div class="modal-card">
         <div class="modal-head">
             <h2 data-i18n="modal.rm_title">Dataset Already Exists</h2>
-            <button class="modal-close" data-close="modal-replace-merge">&times;</button>
+            <button class="btn-icon-sm" data-close="modal-replace-merge" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body">
             <p class="text-muted mb-3" id="rm-prompt-text">There are already <b id="rm-existing-count">0</b> transactions in this session. How should the new file be handled?</p>
@@ -1056,12 +871,12 @@
                 <p><span data-i18n="modal.rm_total">Total after merge</span><strong id="rm-projected-count">0</strong></p>
             </div>
             <div class="modal-footer-actions">
-                <button class="btn btn-ghost" data-close="modal-replace-merge" data-i18n="common.cancel">Cancel</button>
-                <button class="btn btn-ghost" id="btn-merge-file">
-                    <i class="fa-solid fa-code-merge"></i> <span data-i18n="modal.rm_merge">Merge (Dedupe)</span>
+                <button class="btn" data-close="modal-replace-merge" data-i18n="common.cancel">Cancel</button>
+                <button class="btn" id="btn-replace-file">
+                    <span data-i18n="modal.rm_replace">Replace Old Data</span>
                 </button>
-                <button class="btn btn-primary" id="btn-replace-file">
-                    <i class="fa-solid fa-rotate"></i> <span data-i18n="modal.rm_replace">Replace Old Data</span>
+                <button class="btn btn-primary" id="btn-merge-file">
+                    <span data-i18n="modal.rm_merge">Merge (Dedupe)</span>
                 </button>
             </div>
         </div>
@@ -1069,30 +884,30 @@
 </div>
 
 <!-- Modal: Rescan 5-Layer Live Progress -->
-<div class="modal-overlay hidden" id="modal-rescan-progress" role="dialog" aria-modal="true" aria-labelledby="rescan-progress-title" style="backdrop-filter: blur(8px); z-index: 9999;">
-    <div class="modal-card glass" style="max-width:540px;">
+<div class="modal-overlay hidden" id="modal-rescan-progress" role="dialog" aria-modal="true" aria-labelledby="rescan-progress-title">
+    <div class="modal-card">
         <div class="modal-head">
-            <h2 id="rescan-progress-title"><i class="fa-solid fa-arrows-rotate fa-spin text-accent"></i> <span data-i18n="rescan.title">Rescanning 5-Layer...</span></h2>
+            <h2 id="rescan-progress-title"><span data-i18n="rescan.title">Rescanning 5-Layer...</span></h2>
         </div>
-        <div class="modal-body" style="padding-top: 0.5rem;">
-            <div class="progress-section" style="margin: 0; padding: 0;">
+        <div class="modal-body">
+            <div class="progress-section">
                 <div class="progress-header mb-1">
                     <span class="progress-label" id="rescan-progress-label">Processing 0 / 0</span>
-                    <span class="progress-pct font-bold text-accent" id="rescan-progress-pct">0%</span>
+                    <span class="progress-pct" id="rescan-progress-pct">0%</span>
                 </div>
                 <div class="progress-bar mb-3" id="rescan-progress-bar" role="progressbar" aria-labelledby="rescan-progress-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <div class="progress-fill" id="rescan-progress-fill" style="width: 0%;"></div>
                 </div>
                 <div class="layer-counters" id="rescan-layer-counters">
-                    <span class="layer-counter" data-layer="EXPENSE"><span class="lc-dot dot-expense"></span><span data-i18n="layer.EXPENSE">Expense</span> <b id="rescan-lc-EXPENSE">0</b></span>
-                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span class="lc-dot dot-tail"></span><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="rescan-lc-CAMPAIGN_TAIL">0</b></span>
-                    <span class="layer-counter" data-layer="LEARNED"><span class="lc-dot dot-learned"></span><span data-i18n="layer.LEARNED">Learned</span> <b id="rescan-lc-LEARNED">0</b></span>
-                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span class="lc-dot dot-donor"></span><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="rescan-lc-DONATUR_TETAP">0</b></span>
-                    <span class="layer-counter" data-layer="KEYWORD"><span class="lc-dot dot-keyword"></span><span data-i18n="layer.KEYWORD">Keyword</span> <b id="rescan-lc-KEYWORD">0</b></span>
-                    <span class="layer-counter" data-layer="ORG_ALIAS"><span class="lc-dot dot-alias"></span><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="rescan-lc-ORG_ALIAS">0</b></span>
-                    <span class="layer-counter" data-layer="DONASI_UMUM"><span class="lc-dot dot-umum"></span><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="rescan-lc-DONASI_UMUM">0</b></span>
-                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span class="lc-dot dot-ai"></span><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="rescan-lc-AI_SEMANTIC">0</b></span>
-                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span class="lc-dot dot-unauth"></span><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="rescan-lc-UNAUTHORIZED_FALLBACK">0</b></span>
+                    <span class="layer-counter" data-layer="EXPENSE"><span data-i18n="layer.EXPENSE">Expense</span> <b id="rescan-lc-EXPENSE">0</b></span>
+                    <span class="layer-counter" data-layer="CAMPAIGN_TAIL"><span data-i18n="layer.CAMPAIGN_TAIL">Tail Code</span> <b id="rescan-lc-CAMPAIGN_TAIL">0</b></span>
+                    <span class="layer-counter" data-layer="LEARNED"><span data-i18n="layer.LEARNED">Learned</span> <b id="rescan-lc-LEARNED">0</b></span>
+                    <span class="layer-counter" data-layer="DONATUR_TETAP"><span data-i18n="layer.DONATUR_TETAP">Donor</span> <b id="rescan-lc-DONATUR_TETAP">0</b></span>
+                    <span class="layer-counter" data-layer="KEYWORD"><span data-i18n="layer.KEYWORD">Keyword</span> <b id="rescan-lc-KEYWORD">0</b></span>
+                    <span class="layer-counter" data-layer="ORG_ALIAS"><span data-i18n="layer.ORG_ALIAS">Org Alias</span> <b id="rescan-lc-ORG_ALIAS">0</b></span>
+                    <span class="layer-counter" data-layer="DONASI_UMUM"><span data-i18n="layer.DONASI_UMUM">General Donation</span> <b id="rescan-lc-DONASI_UMUM">0</b></span>
+                    <span class="layer-counter" data-layer="AI_SEMANTIC"><span data-i18n="layer.AI_SEMANTIC">AI</span> <b id="rescan-lc-AI_SEMANTIC">0</b></span>
+                    <span class="layer-counter" data-layer="UNAUTHORIZED_FALLBACK"><span data-i18n="layer.UNAUTHORIZED_FALLBACK">Unauthorized</span> <b id="rescan-lc-UNAUTHORIZED_FALLBACK">0</b></span>
                 </div>
             </div>
         </div>
@@ -1101,10 +916,10 @@
 
 <!-- Tutorial modal -->
 <div class="modal-overlay hidden" id="modal-tutorial">
-    <div class="modal-card glass" style="max-width:540px">
+    <div class="modal-card">
         <div class="modal-head">
             <h2 id="tutorial-title" data-i18n="tut.title_default">How It Works</h2>
-            <button class="modal-close" data-close="modal-tutorial">&times;</button>
+            <button class="btn-icon-sm" data-close="modal-tutorial" aria-label="Close" data-i18n-aria-label="common.close"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="modal-body" id="tutorial-body"></div>
         <div class="modal-footer">
@@ -1127,7 +942,6 @@
 <div id="js-tooltip"></div>
 
 <script src="./js/vendor/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module" src="./js/app.js"></script>
 </body>
 </html>

@@ -575,6 +575,29 @@ await ok("differently worded categories keep funds apart exactly like ZAKAT and 
   assert.strictEqual(coaOf('infaq dari gaji', 50000, worded), 3100);
   assert.strictEqual(coaOf('zakat maal', 50000, worded), 4101);
 });
+await ok("money in by fund keeps undecided money apart and adds up to all money in", async () => {
+  const { moneyInByFund, largestPrograms, fundStyles, REVIEW } = await import("../js/view/funds.js");
+  const coaList = [
+    { code: 1, name: "Zakat Maal", category: "ZAKAT" }, { code: 2, name: "Infak Umum", category: "INFAK / SEDEKAH" },
+    { code: 3, name: "Infak Tertahan", category: "INFAK / SEDEKAH" }, { code: 4, name: "Hibah", category: "HIBAH" },
+    { code: 9, name: "Beban Bank", category: "BEBAN" }
+  ];
+  const row = (assignedCoa, rawAmount, extra = {}) => ({ assignedCoa, rawAmount, matchedLayer: "KEYWORD", ...extra });
+  const rows = [row(1, 100), row(2, 50, { assignedProgramId: "p2" }), row(3, 30, { matchedLayer: "UNAUTHORIZED_FALLBACK" }),
+    row(3, 20, { matchedLayer: "MANUAL_OVERRIDE" }), row(4, 10, { assignedProgramId: "p4" }), row(77, 5), row(9, -40, { isExpense: true })];
+  const funds = moneyInByFund(rows, coaList, 3);
+  assert.deepStrictEqual(funds.map(f => [f.group, f.total]), [["Zakat", 100], ["Infak / Sedekah", 50], ["HIBAH", 10], ["Lainnya", 5], [REVIEW, 50]]);
+  assert.strictEqual(funds.reduce((sum, f) => sum + f.total, 0), 215);
+  assert.strictEqual(fundStyles(coaList).get(9).css, "fund-expense");
+  // a fund keeps its colour when other funds have no money in the period
+  assert.strictEqual(moneyInByFund([row(4, 10)], coaList, 3)[0].css, funds.find(f => f.group === "HIBAH").css);
+  assert.deepStrictEqual(largestPrograms(rows, [{ id: "p2", name: "B", coaCode: 2 }, { id: "p4", name: "H", coaCode: 4 }], coaList, 3).map(p => p.name), ["B", "H"]);
+  // odd category names stay ordinary funds
+  const odd = ["REVIEW", "constructor", "__proto__"].map((category, i) => ({ code: 21 + i, name: "Hibah", category }));
+  assert.deepStrictEqual(moneyInByFund([row(21, 7), row(22, 7), row(23, 7), row(3, 1)], [...coaList, ...odd], 3).map(f => f.css), ["fund-5", "fund-6", "fund-other", "fund-review"]);
+  // a program on a row that is still undecided has not received that money yet
+  assert.deepStrictEqual(largestPrograms([row(3, 30, { matchedLayer: "UNAUTHORIZED_FALLBACK", assignedProgramId: "p2" })], [{ id: "p2", name: "B", coaCode: 2 }], coaList, 3), []);
+});
 await ok("charts group custom categories and leave expenses out", () => {
   assert.strictEqual(categoryGroup({ category: 'ZAKAT MAAL' }), 'Zakat');
   assert.strictEqual(categoryGroup({ category: 'Infaq/Shadaqah' }), 'Infak / Sedekah');
@@ -1110,7 +1133,7 @@ await ok("sessionStore category and period filtering scopes getFilteredSorted co
   sessionStore.clearRows();
 });
 
-await ok("session filters, stats, and category totals do not depend on default COA numbers", () => {
+await ok("session filters, stats, and category totals do not depend on default COA numbers", async () => {
   const customCoas = [
     { code: 710001, name: "Karantina Custom", category: "INFAK / SEDEKAH" },
     { code: 710002, name: "Zakat Custom", category: "ZAKAT" },
@@ -1126,9 +1149,10 @@ await ok("session filters, stats, and category totals do not depend on default C
   sessionStore.setFilter({ filterCategory: "EXPENSE", periodFilter: "ALL" });
   assert.deepStrictEqual(sessionStore.getFilteredSorted().map(r => r.id), ["custom-e"]);
   assert.strictEqual(sessionStore.getStats().unauthorized, 1);
-  assert.deepStrictEqual(sessionStore.getCategoryTotals(customCoas), [
-    { name: "Zakat", total: 200 }
-  ]);
+  const { moneyInByFund, REVIEW } = await import("../js/view/funds.js");
+  assert.deepStrictEqual(moneyInByFund(sessionStore.getFilteredSorted(), customCoas, 710001), []);
+  sessionStore.setFilter({ filterCategory: "ALL", periodFilter: "ALL" });
+  assert.deepStrictEqual(moneyInByFund(sessionStore.getFilteredSorted(), customCoas, 710001).map(f => [f.group, f.total]), [["Zakat", 200], [REVIEW, 100]]);
   sessionStore.setFilter({ filterCategory: "ALL", periodFilter: "ALL" });
   sessionStore.clearRows();
 });

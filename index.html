@@ -27,10 +27,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- Primary SEO Metadata -->
-    <title>ZISWAFier Lite — Automated Bank Statement Classification &amp; ZISWAF Reconciliation</title>
-    <meta name="title" content="ZISWAFier Lite — Automated Bank Statement Classification &amp; ZISWAF Reconciliation">
+    <title>ZISWAFier Lite: sort bank statements into ZISWAF accounts</title>
+    <meta name="title" content="ZISWAFier Lite: sort bank statements into ZISWAF accounts">
     <meta name="description"
-        content="Client-side web app for automated bank statement classification and reconciliation for Zakat, Infaq, Sadaqah, and Waqf (ZISWAF) institutions. 100% private in your local browser, zero server, SIAK journal export ready.">
+        content="Free web app that sorts bank statement rows into zakat, infaq, sadaqah and waqf accounts. It runs in your browser, holds unclear money for review, and exports the journal as Excel or CSV.">
     <meta name="keywords"
         content="ziswafier, ziswafier lite, klasifikasi mutasi bank, converter mutasi bank, akuntansi ziswaf, rekonsiliasi zakat, siak lazismu, baznas, mutasi bsi, bca syariah, muamalat, akuntansi syariah, 100% client side">
     <meta name="author" content="ZISWAFier Lite">
@@ -38,7 +38,7 @@
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
     <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-    <meta name="theme-color" content="#0b0f17">
+    <meta name="theme-color" content="#0a4a44">
     <meta name="color-scheme" content="dark light">
 
     <!-- Content Security Policy: membatasi koneksi ke aset dan provider AI yang didukung -->
@@ -60,9 +60,9 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ZISWAFier Lite">
     <meta property="og:url" content="https://ziswafierlite.vercel.app/">
-    <meta property="og:title" content="ZISWAFier Lite — Automated Bank Statement Classification &amp; ZISWAF Reconciliation">
+    <meta property="og:title" content="ZISWAFier Lite: sort bank statements into ZISWAF accounts">
     <meta property="og:description"
-        content="Client-side web app to automate bank statement classification for ZISWAF accounts straight to SIAK journal format. 100% private on your local device.">
+        content="Free web app that sorts bank statement rows into zakat, infaq, sadaqah and waqf accounts. It runs in your browser, holds unclear money for review, and exports the journal as Excel or CSV.">
     <meta property="og:image" content="https://ziswafierlite.vercel.app/og-image.png">
     <meta property="og:image:secure_url" content="https://ziswafierlite.vercel.app/og-image.png">
     <meta property="og:image:type" content="image/png">
@@ -74,9 +74,9 @@
     <!-- Twitter Cards -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:url" content="https://ziswafierlite.vercel.app/">
-    <meta name="twitter:title" content="ZISWAFier Lite — Automated Bank Statement Classification &amp; ZISWAF Reconciliation">
+    <meta name="twitter:title" content="ZISWAFier Lite: sort bank statements into ZISWAF accounts">
     <meta name="twitter:description"
-        content="Automated cash inflow classification &amp; reconciliation app for Zakat, Infaq, Sadaqah, and Waqf institutions. 100% Client-Side, zero server.">
+        content="Free web app that sorts bank statement rows into zakat, infaq, sadaqah and waqf accounts. It runs in your browser, holds unclear money for review, and exports the journal as Excel or CSV.">
     <meta name="twitter:image" content="https://ziswafierlite.vercel.app/og-image.png">
     <meta name="twitter:image:alt" content="ZISWAFier Lite Smart Inflow Classifier Banner">
 
@@ -84,7 +84,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
@@ -134,7 +134,7 @@
               "name": "Is bank statement data sent to a server?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Files, master data, and results are stored in the browser without an application server database. AI mode defaults to OFF. If cloud AI is enabled, only unmapped transaction descriptions and program master data are sent directly to your chosen provider; donor lists and API keys are excluded from backups. Ollama can be used to keep AI processing completely local."
+                "text": "Files, master data, and results are stored in the browser without an application server database. AI mode defaults to OFF. If cloud AI is enabled, only unmapped transaction descriptions, program master data and institution names are sent directly to your chosen provider; donor lists are never sent. A backup file includes the API key, so keep it private. Ollama can be used to keep AI processing completely local."
               }
             },
             {
@@ -150,7 +150,7 @@
               "name": "Which bank statement file formats are supported?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "ZISWAFier Lite supports .xlsx, .xls, and .csv bank statement spreadsheets from Indonesian banks such as BSI, Bank Muamalat, BCA, Mandiri, BRI, BNI, and others."
+                "text": "ZISWAFier Lite supports .xlsx and .csv bank statement spreadsheets from Indonesian banks such as BSI, Bank Muamalat, BCA, Mandiri, BRI, BNI, and others."
               }
             }
           ]
@@ -160,700 +160,168 @@
     </script>
 </head>
 
-<body>
-
-    <!-- ═══════════════════════════ NAVBAR ═══════════════════════════ -->
-    <nav class="navbar" id="navbar">
+<body class="landing">
+    <header class="navbar">
         <div class="container navbar-inner">
-            <a href="/" class="navbar-brand">
-                <img src="./logo.png" alt="ZISWAFier Logo" class="brand-logo-img"
-                    style="width: 38px; height: 38px; border-radius: 10px;">
-                <div>
-                    <div class="brand-title">ZISWAFier</div>
-                    <div class="brand-badge">LITE EDITION</div>
-                </div>
+            <a href="/" class="topbar-brand">
+                <img src="./logo.png" alt="" class="brand-logo-img" width="32" height="32">
+                <span class="brand-title">ZISWAFier Lite</span>
             </a>
-            <div class="navbar-menu" id="navbar-menu">
-                <a href="#problem" class="nav-link" data-i18n="nav.problem">Challenges</a>
-                <a href="#solution" class="nav-link" data-i18n="nav.solution">5-Layer Pipeline</a>
-                <a href="#features" class="nav-link" data-i18n="nav.features">Features</a>
-                <a href="#editions" class="nav-link"><span class="badge-nav-editions"><i class="fa-solid fa-code-compare"></i> <span data-i18n="nav.editions">Demo vs Full</span></span></a>
-                <a href="#governance" class="nav-link" data-i18n="nav.governance">Governance</a>
+            <nav class="navbar-menu" id="navbar-menu">
+                <a href="#how" class="nav-link" data-i18n="nav.how">How it decides</a>
+                <a href="#editions" class="nav-link" data-i18n="nav.editions">Editions</a>
                 <a href="#contact" class="nav-link" data-i18n="nav.contact">Contact</a>
-            </div>
-            <div class="navbar-actions">
-                <a href="./app" class="btn btn-primary btn-sm btn-nav-cta"
-                    style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none;">
-                    <i class="fa-solid fa-play"></i> <span class="nav-cta-text" data-i18n="nav.cta">Open Converter</span>
-                </a>
-                <button class="btn btn-icon btn-lang-toggle" id="btn-lang-toggle" title="Switch to Bahasa Indonesia" aria-label="Switch language">
-                    <span class="lang-code" id="lang-label">EN</span>
-                </button>
-                <button class="btn btn-icon" id="btn-theme-toggle" title="Toggle Theme" aria-label="Toggle Theme" data-i18n-title="nav.theme_title" data-i18n-aria-label="nav.theme_title">
-                    <i class="fa-solid fa-moon" id="theme-icon"></i>
-                </button>
-                <button class="btn btn-icon btn-mobile-menu" id="btn-mobile-menu" title="Navigation Menu"
-                    aria-label="Open Menu" data-i18n-title="nav.menu_title" data-i18n-aria-label="nav.menu_aria">
-                    <i class="fa-solid fa-bars" id="menu-icon"></i>
-                </button>
+                <a href="./app" class="nav-link nav-app" data-i18n="nav.cta">Open the app</a>
+            </nav>
+            <div class="topbar-actions">
+                <button class="btn btn-bar" id="btn-lang-toggle" title="Switch to Bahasa Indonesia" aria-label="Switch language"><span id="lang-label">EN</span></button>
+                <button class="btn btn-bar" id="btn-theme-toggle" title="Switch between light and dark" aria-label="Switch between light and dark" data-i18n-title="nav.theme_title" data-i18n-aria-label="nav.theme_title"><i class="fa-solid fa-moon" id="theme-icon"></i></button>
+                <button class="btn btn-bar navbar-toggle" id="btn-mobile-menu" aria-label="Menu" aria-expanded="false" aria-controls="navbar-menu" data-i18n-aria-label="nav.menu_aria"><i class="fa-solid fa-bars" id="menu-icon"></i></button>
             </div>
         </div>
-    </nav>
+    </header>
 
-    <!-- ═══════════════════════════ HERO SECTION ═══════════════════════════ -->
-    <section class="hero" id="hero">
-        <div class="hero-content">
-            <h1 class="hero-title">
-                <span class="hero-title-accent">ZISWAFier</span>
-                <span class="hero-title-accent">LITE </span>
-                
-            </h1>
-            <p class="hero-subtitle" data-i18n-html="hero.subtitle">
-                Automate bank statement classification &amp; reconciliation for <strong>Zakat, Infaq, Sadaqah, and Waqf</strong> institutions straight to SIAK journal format in seconds.
-            </p>
-            <div class="hero-actions">
-                <a href="./app" class="btn btn-hero-primary">
-                    <i class="fa-solid fa-play"></i> <span data-i18n="hero.cta_demo">Try Demo Now</span>
-                </a>
-                <a href="#editions" class="btn btn-hero-outline">
-                    <i class="fa-solid fa-code-compare"></i> <span data-i18n="hero.cta_editions">Demo vs Full</span>
-                </a>
-                <a href="https://github.com/ImamWahyudiz/ziswafierlite" class="btn btn-hero-outline" target="_blank"
-                    rel="noopener">
-                    <i class="fa-brands fa-github"></i> GitHub
-                </a>
-            </div>
-            <div class="hero-stats">
-                <div class="hero-stat">
-                    <span class="hero-stat-value">5</span>
-                    <span class="hero-stat-label" data-i18n="hero.stat_1">Layer Pipeline</span>
+    <main>
+        <section class="hero" id="hero">
+            <div class="container">
+                <div class="hero-text">
+                    <h1 data-i18n="hero.title">Sort bank statements into the right ZISWAF account</h1>
+                    <p class="hero-lead" data-i18n="hero.subtitle">ZISWAFier Lite reads what donors write and picks the account. When the purpose is unclear, the money waits for your decision.</p>
+                    <div class="hero-cta">
+                        <a href="./app" class="btn btn-hero" data-i18n="hero.cta">Open the app</a>
+                        <span data-i18n="hero.cta_note">Free, no account needed</span>
+                    </div>
                 </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">100%</span>
-                    <span class="hero-stat-label" data-i18n="hero.stat_2">Client-Side Private</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">0s</span>
-                    <span class="hero-stat-label" data-i18n="hero.stat_3">Setup / Serverless</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-value">SIAK</span>
-                    <span class="hero-stat-label" data-i18n="hero.stat_4">Excel/CSV Ready</span>
-                </div>
-            </div>
-        </div>
-    </section>
 
-    <!-- ═══════════════════════════ PROBLEM ═══════════════════════════ -->
-    <section class="section" id="problem">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-triangle-exclamation"></i> <span data-i18n="problem.tag">Challenges</span></span>
-                <h2 class="section-title" data-i18n="problem.title">Why Is ZISWAF Reconciliation Difficult?</h2>
-                <p class="section-subtitle" data-i18n="problem.subtitle">Amil institutions face unique challenges when processing thousands of incoming transactions every month</p>
-            </div>
-            <div class="problem-grid">
-                <div class="problem-card glass" data-animate="fade-up">
-                    <div class="problem-icon problem-icon-rose">
-                        <i class="fa-solid fa-building-columns"></i>
-                    </div>
-                    <h3 data-i18n="problem.card1_title">Bank Format Noise</h3>
-                    <p data-i18n="problem.card1_desc">Mutation labels truncated by BI-FAST/RTGS/QRIS and mixed with e-wallet IDs. Unstructured data across different banks.</p>
-                </div>
-                <div class="problem-card glass" data-animate="fade-up" style="--delay: 0.1s">
-                    <div class="problem-icon problem-icon-amber">
-                        <i class="fa-solid fa-language"></i>
-                    </div>
-                    <h3 data-i18n="problem.card2_title">Informal Donor Language</h3>
-                    <p data-i18n="problem.card2_desc">Free-form synonyms: "well aid" (Water Waqf), "student rice" (Student Nutrition), typos like "iph" for income zakat.</p>
-                </div>
-                <div class="problem-card glass" data-animate="fade-up" style="--delay: 0.2s">
-                    <div class="problem-icon problem-icon-purple">
-                        <i class="fa-solid fa-scale-balanced"></i>
-                    </div>
-                    <h3 data-i18n="problem.card3_title">Sharia Compliance</h3>
-                    <p data-i18n-html="problem.card3_desc">Zakat &amp; Waqf funds must never be mixed or guessed arbitrarily. Requires an accountable and transparent system.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- ═══════════════════════════ SOLUTION / PIPELINE ═══════════════════════════ -->
-    <section class="section section-dark" id="solution">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-network-wired"></i> <span data-i18n="solution.tag">Solution</span></span>
-                <h2 class="section-title" data-i18n="solution.title">5-Layer Classification Pipeline</h2>
-                <p class="section-subtitle" data-i18n="solution.subtitle">Every bank statement row is processed through a hybrid pipeline: fast deterministic rules + smart semantic AI</p>
-            </div>
-            <div class="pipeline-flow">
-                <div class="pipeline-step" data-animate="fade-up">
-                    <div class="pipeline-num">0</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n-html="solution.l0_title">Text Sanitizer &amp; Alias Filter</h3>
-                        <p data-i18n-html="solution.l0_desc">Cleans bank format noise (BIFAST, RTGS, QRIS, e-wallet) &amp; extracts the sender name.</p>
-                    </div>
-                    <span class="badge badge-keyword" data-i18n="solution.l0_badge">Deterministic</span>
-                </div>
-                <div class="pipeline-step" data-animate="fade-up" style="--delay: 0.05s">
-                    <div class="pipeline-num">1</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n="solution.l1_title">Outflow / Expense Filter</h3>
-                        <p data-i18n-html="solution.l1_desc">Detects negative transactions or "TRF KE" labels &rarr; COA 60100008 (Other Expenses).</p>
-                    </div>
-                    <span class="badge badge-keyword" data-i18n="solution.l1_badge">Instant</span>
-                </div>
-                <div class="pipeline-step" data-animate="fade-up" style="--delay: 0.1s">
-                    <div class="pipeline-num">2</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n="solution.l2_title">Campaign Tail Code</h3>
-                        <p data-i18n="solution.l2_desc">Matches unique 3-digit donation amount suffixes per campaign program.</p>
-                    </div>
-                    <span class="badge badge-campaign-tail" data-i18n="solution.l2_badge">95% Accurate</span>
-                </div>
-                <div class="pipeline-step" data-animate="fade-up" style="--delay: 0.15s">
-                    <div class="pipeline-num">3</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n="solution.l3_title">Recurring Donor Matching</h3>
-                        <p data-i18n="solution.l3_desc">Matches sender names against the institution's registered recurring donor database.</p>
-                    </div>
-                    <span class="badge badge-donatur-tetap" data-i18n="solution.l3_badge">90% Accurate</span>
-                </div>
-                <div class="pipeline-step" data-animate="fade-up" style="--delay: 0.2s">
-                    <div class="pipeline-num">4</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n-html="solution.l4_title">Keyword &amp; Dictionary</h3>
-                        <p data-i18n="solution.l4_desc">Matches sharia keywords ("fidyah", "wakaf", "gizi santri", "zakat maal").</p>
-                    </div>
-                    <span class="badge badge-keyword" data-i18n="solution.l4_badge">90% Accurate</span>
-                </div>
-                <div class="pipeline-step pipeline-step-ai" data-animate="fade-up" style="--delay: 0.25s">
-                    <div class="pipeline-num">5</div>
-                    <div class="pipeline-info">
-                        <h3 data-i18n="solution.l5_title">AI Semantic / Unauthorized Fallback</h3>
-                        <p data-i18n="solution.l5_desc">AI semantic context matching (Ollama/Gemini/OpenAI) or quarantine to 40201000 Unauthorized.</p>
-                    </div>
-                    <span class="badge badge-ai-semantic" data-i18n="solution.l5_badge">AI / Quarantine</span>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- ═══════════════════════════ FEATURES ═══════════════════════════ -->
-    <section class="section" id="features">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-sparkles"></i> <span data-i18n="features.tag">Features</span></span>
-                <h2 class="section-title" data-i18n="features.title">What Makes ZISWAFier Different</h2>
-                <p class="section-subtitle" data-i18n="features.subtitle">Purpose-built for amil efficiency and sharia accounting compliance</p>
-            </div>
-            <div class="features-grid">
-                <div class="feature-card glass" data-animate="fade-up">
-                    <div class="feature-icon" style="background: rgba(56, 189, 248, 0.15); color: var(--accent);">
-                        <i class="fa-solid fa-brain"></i>
-                    </div>
-                    <h3 data-i18n="features.f1_title">Hybrid 5-Layer Pipeline</h3>
-                    <p data-i18n-html="features.f1_desc">Deterministic Layers 0–4 (&lt;10s for 2,000+ rows) + Layer 5 semantic AI for complex cases.</p>
-                </div>
-                <div class="feature-card glass" data-animate="fade-up" style="--delay: 0.05s">
-                    <div class="feature-icon" style="background: rgba(52, 211, 153, 0.15); color: var(--emerald);">
-                        <i class="fa-solid fa-user-check"></i>
-                    </div>
-                    <h3 data-i18n="features.f2_title">Recurring Donor Matching</h3>
-                    <p data-i18n="features.f2_desc">Bidirectional subset-name matching with zero heavy libraries — accurate across banking name variations.</p>
-                </div>
-                <div class="feature-card glass" data-animate="fade-up" style="--delay: 0.1s">
-                    <div class="feature-icon" style="background: rgba(167, 139, 250, 0.15); color: var(--accent2);">
-                        <i class="fa-solid fa-hashtag"></i>
-                    </div>
-                    <h3 data-i18n="features.f3_title">Amount Tail Codes</h3>
-                    <p data-i18n="features.f3_desc">Unique 3-digit suffix per program — 95% auto-classification without calling any AI API.</p>
-                </div>
-                <div class="feature-card glass" data-animate="fade-up" style="--delay: 0.15s">
-                    <div class="feature-icon" style="background: rgba(251, 191, 36, 0.15); color: var(--warning);">
-                        <i class="fa-solid fa-triangle-exclamation"></i>
-                    </div>
-                    <h3 data-i18n="features.f4_title">Strict Quarantine Account</h3>
-                    <p data-i18n="features.f4_desc">Unlabeled funds are routed to Unauthorized (40201000) to uphold sharia prudence.</p>
-                </div>
-                <div class="feature-card glass" data-animate="fade-up" style="--delay: 0.2s">
-                    <div class="feature-icon" style="background: rgba(56, 189, 248, 0.15); color: var(--accent);">
-                        <i class="fa-solid fa-sliders"></i>
-                    </div>
-                    <h3 data-i18n-html="features.f5_title">Unified Filter &amp; Search</h3>
-                    <p data-i18n="features.f5_desc">Filter transactions instantly by every classification layer, date period, and keyword.</p>
-                </div>
-                <div class="feature-card glass" data-animate="fade-up" style="--delay: 0.25s">
-                    <div class="feature-icon" style="background: rgba(56, 189, 248, 0.15); color: var(--accent);">
-                        <i class="fa-solid fa-file-export"></i>
-                    </div>
-                    <h3 data-i18n="features.f6_title">SIAK Journal Export</h3>
-                    <p data-i18n="features.f6_desc">Clean journal format ready to import into accounting software in Excel (.xlsx) and CSV.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- ═══════════════════════════ EDITIONS: DEMO VS FULL ═══════════════════════════ -->
-    <section class="section" id="editions">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-code-compare"></i> <span data-i18n="editions.tag">Edition Comparison</span></span>
-                <h2 class="section-title" data-i18n="editions.title">Demo Version (Lite) vs Full Version (Enterprise)</h2>
-                <p class="section-subtitle" data-i18n="editions.subtitle">Understand clearly what is included in this free client-side demo and the full enterprise system capabilities for amil institutions</p>
-            </div>
-
-            <!-- Interactive Toggle Switch -->
-            <div class="edition-toggle-wrapper" data-animate="fade-up">
-                <div class="edition-toggle-control" role="tablist" aria-label="Select ZISWAFier Edition" data-i18n-aria-label="editions.toggle_aria">
-                    <button class="edition-toggle-btn active" id="btn-toggle-demo" role="tab" aria-selected="true" data-edition="demo">
-                        <i class="fa-solid fa-laptop-code"></i>
-                        <span data-i18n="editions.btn_demo">Demo Version (Lite)</span>
-                        <span class="edition-badge badge-active-pill" data-i18n="editions.btn_demo_badge">Active / Default</span>
-                    </button>
-                    <button class="edition-toggle-btn" id="btn-toggle-full" role="tab" aria-selected="false" data-edition="full">
-                        <i class="fa-solid fa-building-shield"></i>
-                        <span data-i18n="editions.btn_full">Full Version (Enterprise)</span>
-                        <span class="edition-badge badge-enterprise-pill" data-i18n="editions.btn_full_badge">Production System</span>
-                    </button>
-                </div>
-                <div class="edition-hint-bar" id="edition-hint-bar">
-                    <i class="fa-solid fa-circle-check text-emerald"></i>
-                    <span id="edition-hint-text" data-i18n-html="editions.hint_demo">Active Mode: <b>Demo Version (Lite)</b> — 100% Client-Side in browser, private, serverless &amp; free to use immediately.</span>
-                </div>
-            </div>
-
-            <!-- Comparison Feature Cards Grid -->
-            <div class="edition-cards-grid">
-                <!-- Card 1: Demo Version (Lite) -->
-                <div class="edition-card glass edition-card-demo is-highlighted" id="card-demo" data-animate="fade-up">
-                    <div class="edition-card-header">
-                        <div class="edition-card-tag tag-demo">
-                            <i class="fa-solid fa-bolt"></i> <span data-i18n="editions.demo_tag">Available in This Repository</span>
+                <div class="demo" id="demo">
+                    <form class="demo-form" id="demo-form">
+                        <label for="demo-input" data-i18n="demo.label">Try it with a transfer description</label>
+                        <div class="demo-field">
+                            <input class="form-control" id="demo-input" type="text" maxlength="140" autocomplete="off" placeholder="for example: zakat maal from Budi" data-i18n-placeholder="demo.placeholder">
+                            <button class="btn btn-primary" type="submit" data-i18n="demo.submit">Sort it</button>
                         </div>
-                        <h3 class="edition-card-title" data-i18n="editions.demo_title">ZISWAFier Lite (Demo)</h3>
-                        <p class="edition-card-desc" data-i18n="editions.demo_desc">Interactive showcase of the 5-layer classification engine running 100% in the user's browser without a database.</p>
-                        <div class="edition-price-tag">
-                            <span class="price-val" data-i18n="editions.demo_price">Free</span>
-                            <span class="price-sub" data-i18n="editions.demo_price_sub">/ Open Source (MIT)</span>
-                        </div>
-                    </div>
-
-                    <div class="edition-card-body">
-                        <h4 class="edition-feature-group-title" data-i18n-html="editions.demo_group">Features &amp; Capabilities:</h4>
-                        <ul class="edition-feature-list">
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n="editions.demo_f1_t">5-Layer Smart Routing Engine</strong>
-                                    <p data-i18n-html="editions.demo_f1_d">Bank noise sanitizer, tail codes, recurring donors, sharia keywords &amp; AI semantic</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.demo_f2_t">Multi-Format Import &amp; Export</strong>
-                                    <p data-i18n-html="editions.demo_f2_d">Parse bank statements (.xlsx/.csv) &amp; export upload-ready SIAK journals</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.demo_f3_t">Review &amp; Batch Management</strong>
-                                    <p data-i18n-html="editions.demo_f3_d">Inline manual correction, multi-row selection, bulk assign COA &amp; batch delete</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n="editions.demo_f4_t">Self-Service Master Data Management</strong>
-                                    <p data-i18n="editions.demo_f4_d">Add/edit/import master COA, Programs, Donors, and Organization Aliases</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n="editions.demo_f5_t">Flexible AI Integration</strong>
-                                    <p data-i18n="editions.demo_f5_d">Supports Local Ollama, Google Gemini, OpenAI (API keys stay in local browser, excluded from backups)</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.demo_f6_t">Fast Search &amp; Multilayer Filters</strong>
-                                    <p data-i18n="editions.demo_f6_d">Instant filtering across all transaction layers, dates, and unified search bar</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.demo_f7_t">Local-First &amp; Zero Install</strong>
-                                    <p data-i18n="editions.demo_f7_d">Data stays in your browser; AI defaults to OFF and cloud calls run only if you enable them</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n-html="editions.demo_u1_t">Centralized Database (SQLite/PostgreSQL) &amp; Multi-User RBAC</span>
-                                    <small data-i18n="editions.demo_u1_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n="editions.demo_u2_t">Division Head Approval Flow (Single Authority 40201000)</span>
-                                    <small data-i18n="editions.demo_u2_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n="editions.demo_u3_t">Closing Date Lock Protection (HTTP 403)</span>
-                                    <small data-i18n="editions.demo_u3_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n="editions.demo_u4_t">Attach Chat Proof / WhatsApp Screenshots</span>
-                                    <small data-i18n="editions.demo_u4_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n="editions.demo_u5_t">Automated WhatsApp Gateway Server (Fonnte, etc.)</span>
-                                    <small data-i18n="editions.demo_u5_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-unavailable">
-                                <i class="fa-solid fa-circle-xmark"></i>
-                                <div>
-                                    <span data-i18n-html="editions.demo_u6_t">Parallel Micro-Batch AI &amp; Circuit Breaker</span>
-                                    <small data-i18n="editions.demo_u6_s">(Full Version Only)</small>
-                                </div>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div class="edition-card-footer">
-                        <a href="./app" class="btn btn-primary w-100 btn-edition-action">
-                            <i class="fa-solid fa-play"></i> <span data-i18n="editions.demo_cta">Open Demo Version Now</span>
-                        </a>
-                    </div>
-                </div>
-
-                <!-- Card 2: Full Version (Enterprise) -->
-                <div class="edition-card glass edition-card-full" id="card-full" data-animate="fade-up" style="--delay: 0.1s">
-                    <div class="edition-card-header">
-                        <div class="edition-card-tag tag-full">
-                            <i class="fa-solid fa-building-shield"></i> <span data-i18n="editions.full_tag">Production Operational System</span>
-                        </div>
-                        <h3 class="edition-card-title" data-i18n="editions.full_title">ZISWAFier Enterprise (Full)</h3>
-                        <p class="edition-card-desc" data-i18n="editions.full_desc">Centralized daily operational system powered by FastAPI (Python) with 2-tier sharia governance, period lock protection, and audit trail.</p>
-                        <div class="edition-price-tag">
-                            <span class="price-val" data-i18n="editions.full_price">Enterprise</span>
-                            <span class="price-sub" data-i18n="editions.full_price_sub">/ Amil Institution Solution</span>
-                        </div>
-                    </div>
-
-                    <div class="edition-card-body">
-                        <h4 class="edition-feature-group-title" data-i18n="editions.full_group">Full Version Capabilities:</h4>
-                        <ul class="edition-feature-list">
-                            <li class="feat-item feat-available">
-                                <i class="fa-solid fa-circle-check"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f1_t">All 5-Layer Routing Engine Capabilities</strong>
-                                    <p data-i18n-html="editions.full_f1_d">Bank noise sanitizer, amount tail codes, recurring donors, keyword dictionary &amp; AI</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-shield-halved"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f2_t">Two-Tier Governance (Two-Tier RBAC)</strong>
-                                    <p data-i18n-html="editions.full_f2_d">Strict separation of duties: multi-user <b>Finance Admin</b> &amp; <b>Division Head (Kadiv)</b></p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-lock"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f3_t">Single Authority for 40201000 Reclassification</strong>
-                                    <p data-i18n="editions.full_f3_d">Unauthorized quarantine account is strictly protected; only the Division Head can reallocate funds</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-calendar-xmark"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f4_t">Closing Date Lock Protection</strong>
-                                    <p data-i18n="editions.full_f4_d">Transactions in closed accounting periods are automatically locked (HTTP 403 Forbidden) for audit compliance</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-file-invoice"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f5_t">Donor Chat Proof Attachments</strong>
-                                    <p data-i18n="editions.full_f5_d">Mandatory upload of chat screenshots / transfer receipts when correcting programs or requesting approval</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-brands fa-whatsapp"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.full_f6_t">WhatsApp Gateway (Manual &amp; Automated API)</strong>
-                                    <p data-i18n="editions.full_f6_d">Supports wa.me and API Gateway (Fonnte, etc.) with 4 donor confirmation response scenarios</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-microchip"></i>
-                                <div>
-                                    <strong data-i18n-html="editions.full_f7_t">Micro-Batch AI &amp; Circuit Breaker</strong>
-                                    <p data-i18n-html="editions.full_f7_d">Batches 5–20 transactions per prompt (85% token savings) + 6–12s timeout &amp; cooldown protection</p>
-                                </div>
-                            </li>
-                            <li class="feat-item feat-available feat-highlight">
-                                <i class="fa-solid fa-database"></i>
-                                <div>
-                                    <strong data-i18n="editions.full_f8_t">Fullstack FastAPI + Relational Database</strong>
-                                    <p data-i18n-html="editions.full_f8_d">Python backend, centralized SQLite / PostgreSQL, status audit logs &amp; 104 OWASP tests verified</p>
-                                </div>
-                            </li>
-                        </ul>
-                    </div>
-
-                    <div class="edition-card-footer">
-                        <a href="#contact" class="btn btn-outline w-100 btn-edition-action" id="btn-inquire-full">
-                            <i class="fa-solid fa-envelope"></i> <span data-i18n="editions.full_cta">Contact for Full Version</span>
-                        </a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Detailed Comparison Table -->
-            <div class="comparison-table-wrap glass" data-animate="fade-up" style="--delay: 0.15s">
-                <div class="table-wrap-header">
-                    <h3><i class="fa-solid fa-table-columns text-accent"></i> <span data-i18n="matrix.title">Detailed Comparison Matrix</span></h3>
-                    <p class="text-muted text-xs" data-i18n="matrix.subtitle">Technical and functional comparison between ZISWAFier Lite (Demo) and ZISWAFier Full Enterprise</p>
-                </div>
-                <div class="mobile-table-hint text-xs text-accent mb-2">
-                    <i class="fa-solid fa-arrows-left-right"></i> <span data-i18n="matrix.swipe">Swipe horizontally to compare columns</span>
-                </div>
-                <div class="table-responsive">
-                    <table class="comparison-table" id="matrix-table">
-                        <thead>
-                            <tr>
-                                <th width="36%" data-i18n-html="matrix.col_cat">Category &amp; Feature</th>
-                                <th width="32%" class="col-demo highlighted-col">
-                                    <span class="badge-col-demo"><i class="fa-solid fa-bolt"></i> <span data-i18n="matrix.col_demo">Demo Version (Lite)</span></span>
-                                </th>
-                                <th width="32%" class="col-full">
-                                    <span class="badge-col-full"><i class="fa-solid fa-building-shield"></i> <span data-i18n="matrix.col_full">Full Version (Enterprise)</span></span>
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td><strong data-i18n-html="matrix.r1_k">Architecture &amp; Backend</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r1_d">100% Client-Side SPA (HTML/JS/CSS)</td>
-                                <td class="col-full" data-i18n="matrix.r1_f">Fullstack FastAPI (Python 3.9+)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r2_k">Data Storage</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r2_d">Browser LocalStorage &amp; In-Memory Session</td>
-                                <td class="col-full" data-i18n="matrix.r2_f">Centralized Relational Database (SQLite/PostgreSQL)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r3_k">5-Layer Smart Routing Engine</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r3_d"><i class="fa-solid fa-circle-check text-emerald"></i> Complete (L0–L5)</td>
-                                <td class="col-full" data-i18n-html="matrix.r3_f"><i class="fa-solid fa-circle-check text-emerald"></i> Complete (L0–L5)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n-html="matrix.r4_k">Users &amp; Governance</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r4_d">Single User (Personal Amil Session)</td>
-                                <td class="col-full" data-i18n-html="matrix.r4_f"><i class="fa-solid fa-circle-check text-emerald"></i> Two-Tier RBAC (Finance Admin &amp; Division Head)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r5_k">40201000 Reclassification Authority</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r5_d">Freely Editable Inline in Table</td>
-                                <td class="col-full" data-i18n-html="matrix.r5_f"><i class="fa-solid fa-circle-check text-emerald"></i> Single Authority: Division Head (Kadiv)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r6_k">Closing Date Protection</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r6_d"><i class="fa-solid fa-circle-xmark text-muted"></i> None</td>
-                                <td class="col-full" data-i18n-html="matrix.r6_f"><i class="fa-solid fa-circle-check text-emerald"></i> Closing Date Lock (HTTP 403 Locked)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r7_k">Donor Chat Proof Attachments</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r7_d"><i class="fa-solid fa-circle-xmark text-muted"></i> None</td>
-                                <td class="col-full" data-i18n-html="matrix.r7_f"><i class="fa-solid fa-circle-check text-emerald"></i> Upload Chat Proof / WA Screenshots</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r8_k">Donor WhatsApp Integration</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r8_d"><i class="fa-solid fa-circle-xmark text-muted"></i> None (Full Version Only)</td>
-                                <td class="col-full" data-i18n-html="matrix.r8_f"><i class="fa-solid fa-circle-check text-emerald"></i> Manual Mode (wa.me) &amp; Automated API (Fonnte)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r9_k">Semantic AI Processing</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r9_d">Direct Browser Call (Ollama/Gemini/OpenAI)</td>
-                                <td class="col-full" data-i18n-html="matrix.r9_f"><i class="fa-solid fa-circle-check text-emerald"></i> Micro-Batch 5–20 Rows + Circuit Breaker</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n="matrix.r10_k">Accounting Journal Export</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r10_d">SIAK Excel (.xlsx) &amp; CSV Format</td>
-                                <td class="col-full" data-i18n-html="matrix.r10_f"><i class="fa-solid fa-circle-check text-emerald"></i> Clean Odoo &amp; SIAK Journal Format</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n-html="matrix.r11_k">Testing &amp; Security Verification</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r11_d">Unit Tests (Sanitizer, Router, Store)</td>
-                                <td class="col-full" data-i18n-html="matrix.r11_f"><i class="fa-solid fa-circle-check text-emerald"></i> 104 Tests (OWASP Security Pentest Verified)</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n-html="matrix.r12_k">Installation &amp; Deployment</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n="matrix.r12_d">Open URL Directly (Zero Setup)</td>
-                                <td class="col-full" data-i18n="matrix.r12_f">Institution Server / VPS / Docker Container</td>
-                            </tr>
-                            <tr>
-                                <td><strong data-i18n-html="matrix.r13_k">Pricing &amp; License</strong></td>
-                                <td class="col-demo highlighted-col" data-i18n-html="matrix.r13_d"><strong>Free &amp; Open Source (MIT)</strong></td>
-                                <td class="col-full" data-i18n="matrix.r13_f">Institutional Amil Deployment</td>
-                            </tr>
-                        </tbody>
+                    </form>
+                    <p class="visually-hidden" id="demo-result" role="status"></p>
+                    <div class="fund-band" id="demo-band" aria-hidden="true"></div>
+                    <table class="demo-table">
+                        <caption data-i18n="demo.caption">Example rows, sorted by the same rules as the app</caption>
+                        <thead><tr>
+                            <th scope="col" data-i18n="demo.col_label">Statement description</th>
+                            <th scope="col" class="num" data-i18n="demo.col_amount">Amount</th>
+                            <th scope="col" data-i18n="demo.col_account">Account</th>
+                            <th scope="col" data-i18n="demo.col_by">Decided by</th>
+                        </tr></thead>
+                        <tbody id="demo-rows"></tbody>
                     </table>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- ═══════════════════════════ GOVERNANCE ═══════════════════════════ -->
-    <section class="section section-dark" id="governance">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-users-gear"></i> <span data-i18n="gov.tag">Governance</span></span>
-                <h2 class="section-title" data-i18n="gov.title">Two-Tier Governance Model</h2>
-                <p class="section-subtitle" data-i18n-html="gov.subtitle">Clear separation of authority between Finance Admin &amp; Division Head</p>
+        <section class="section">
+            <div class="container split">
+                <h2 data-i18n="why.title">Why bank statements are hard to post</h2>
+                <dl class="reasons">
+                    <div><dt data-i18n="why.1_t">Banks cut and add text</dt><dd data-i18n="why.1_d">BI-FAST, QRIS and e-wallet codes sit between the few words the donor wrote.</dd></div>
+                    <div><dt data-i18n="why.2_t">Donors write their own way</dt><dd data-i18n="why.2_d">"Sodaqoh" is sadaqah and "zkt" is zakat. Typing errors are normal.</dd></div>
+                    <div><dt data-i18n="why.3_t">Funds may not be mixed</dt><dd data-i18n="why.3_d">Zakat and waqf have their own rules for use, so a wrong guess costs more than a question.</dd></div>
+                </dl>
             </div>
-            <div class="governance-grid">
-                <div class="gov-card glass gov-card-admin" data-animate="fade-up">
-                    <div class="gov-role-badge" data-i18n="gov.admin_badge">Finance Admin</div>
-                    <ul class="gov-list">
-                        <li><i class="fa-solid fa-cloud-arrow-up"></i> <span data-i18n="gov.admin_1">Upload bank statements (.xlsx/.csv)</span></li>
-                        <li><i class="fa-solid fa-pen"></i> <span data-i18n-html="gov.admin_2">Correct COA allocations &amp; bulk actions</span></li>
-                        <li><i class="fa-solid fa-sliders"></i> <span data-i18n-html="gov.admin_3">Multilayer transaction filter &amp; search</span></li>
-                        <li><i class="fa-solid fa-file-excel"></i> <span data-i18n="gov.admin_4">Export clean journals anytime</span></li>
+        </section>
+
+        <section class="section section-tint" id="how">
+            <div class="container split">
+                <div>
+                    <h2 data-i18n="how.title">How a row gets its account</h2>
+                    <p class="section-lead" data-i18n="how.subtitle">The strongest evidence decides. When evidence conflicts, the row waits for you.</p>
+                </div>
+                <ol class="steps">
+                    <li><h3 data-i18n="how.1_t">Money out</h3><p data-i18n="how.1_d">Negative amounts and bank fees go to the expense account.</p></li>
+                    <li><h3 data-i18n="how.2_t">Your corrections</h3><p data-i18n="how.2_d">An account you chose before is used again for the same description.</p></li>
+                    <li><h3 data-i18n="how.3_t">Tail code</h3><p data-i18n="how.3_d">The last digits of the amount can name a program, such as 201 in Rp 100.201.</p></li>
+                    <li><h3 data-i18n="how.4_t">Keywords</h3><p data-i18n="how.4_d">Words such as "fidyah", "wakaf" or "zakat maal", including common typing errors.</p></li>
+                    <li><h3 data-i18n="how.5_t">Regular donors</h3><p data-i18n="how.5_d">A known sender goes to their usual program, but only if they wrote no purpose.</p></li>
+                    <li><h3 data-i18n="how.6_t">AI, if you turn it on</h3><p data-i18n="how.6_d">It suggests a program for the rows that are left. Ollama keeps this on your computer.</p></li>
+                    <li class="step-review"><h3 data-i18n="how.7_t">Needs review</h3><p data-i18n="how.7_d">Everything else waits in its own account until you decide.</p></li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="container pair">
+                <div>
+                    <h2 data-i18n="use.title">What you can do in the app</h2>
+                    <ul class="plain-list">
+                        <li data-i18n="use.1">Use your own chart of accounts, programs and donors, imported from Excel or CSV.</li>
+                        <li data-i18n="use.2">See only the rows that need review, and change many of them at once.</li>
+                        <li data-i18n="use.3">Search and filter by period, account or the rule that decided.</li>
+                        <li data-i18n="use.4">Export the journal as Excel or CSV.</li>
                     </ul>
                 </div>
-                <div class="gov-card glass gov-card-kadiv" data-animate="fade-up" style="--delay: 0.1s">
-                    <div class="gov-role-badge gov-role-kadiv" data-i18n="gov.kadiv_badge">Division Head (Kadiv)</div>
-                    <ul class="gov-list">
-                        <li><i class="fa-solid fa-shield-halved"></i> <span data-i18n="gov.kadiv_1">Sole authority to reclassify Unauthorized</span></li>
-                        <li><i class="fa-solid fa-check-double"></i> <span data-i18n="gov.kadiv_2">Approve program changes via WA confirmation</span></li>
-                        <li><i class="fa-solid fa-brain"></i> <span data-i18n-html="gov.kadiv_3">Global AI &amp; WhatsApp Gateway configuration</span></li>
-                        <li><i class="fa-solid fa-lock"></i> <span data-i18n="gov.kadiv_4">Period Closing (Closing Date Lock)</span></li>
-                    </ul>
+                <div>
+                    <h2 data-i18n="use.privacy_t">Your statement stays in your browser</h2>
+                    <p class="section-lead" data-i18n="use.privacy_d">There is no server and no login. Only if you turn on Gemini or OpenAI are the unrecognised descriptions, your program list and your institution names sent to that provider. The donor list is never sent.</p>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- ═══════════════════════════ CONTACT & CONSULTATION ═══════════════════════════ -->
-    <section class="section section-dark" id="contact">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-tag"><i class="fa-solid fa-envelope"></i> <span data-i18n-html="contact.tag">Contact &amp; Consultation</span></span>
-                <h2 class="section-title" data-i18n="contact.title">Contact Us</h2>
-                <p class="section-subtitle" data-i18n="contact.subtitle">Discuss ZISWAF reconciliation implementation, enterprise edition consultation, or technical questions.</p>
-            </div>
-            <div class="contact-grid">
-                <div class="contact-info" data-animate="fade-up">
-                    <div class="contact-item">
-                        <div class="contact-icon"><i class="fa-brands fa-github"></i></div>
-                        <div>
-                            <h4 data-i18n="contact.github">GitHub Repository</h4>
-                            <a href="https://github.com/ImamWahyudiz/ziswafierlite" target="_blank"
-                                rel="noopener">ImamWahyudiz/ziswafierlite</a>
-                        </div>
+        <section class="section section-tint" id="editions">
+            <div class="container">
+                <h2 data-i18n="ed.title">Lite and Full</h2>
+                <p class="section-lead" data-i18n="ed.subtitle">Lite is for one person at one computer. Full is for a team that shares the work and needs approval.</p>
+                <table class="editions-table">
+                    <thead><tr><th scope="col" data-i18n="ed.col_what">What differs</th><th scope="col" data-i18n="ed.lite">Lite</th><th scope="col" data-i18n="ed.full">Full</th></tr></thead>
+                    <tbody>
+                        <tr><th scope="row" data-i18n="ed.r1_k">Where it runs</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r1_l">In your browser, nothing to install</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r1_f">On your institution's server</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r2_k">Where data is kept</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r2_l">This browser</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r2_f">Shared database (SQLite or PostgreSQL)</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r3_k">Users</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r3_l">One person</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r3_f">Finance Admin and Division Head, with separate rights</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r4_k">Who decides on unclear money</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r4_l">You, in the table</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r4_f">Only the Division Head</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r5_k">Closed periods</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r5_l">Not locked</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r5_f">Locked against changes</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r6_k">Donor confirmation</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r6_l">Not available</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r6_f">Through WhatsApp, with the chat attached as proof</span></td></tr>
+                        <tr><th scope="row" data-i18n="ed.r7_k">Price</th><td><span class="cell-label" aria-hidden="true" data-i18n="ed.lite">Lite</span><span data-i18n="ed.r7_l">Free, open source (MIT)</span></td><td><span class="cell-label" aria-hidden="true" data-i18n="ed.full">Full</span><span data-i18n="ed.r7_f">Agreed with each institution</span></td></tr>
+                    </tbody>
+                </table>
+
+                <div class="roles">
+                    <h3 data-i18n="gov.title">Who does what in Full</h3>
+                    <div>
+                        <h4 data-i18n="gov.admin">Finance Admin</h4>
+                        <ul class="plain-list"><li data-i18n="gov.admin_1">Uploads bank statements</li><li data-i18n="gov.admin_2">Corrects accounts, one row or many</li><li data-i18n="gov.admin_3">Exports the journal</li></ul>
                     </div>
-                    <div class="contact-item">
-                        <div class="contact-icon"><i class="fa-solid fa-envelope"></i></div>
-                        <div>
-                            <h4 data-i18n="contact.email">Official Email</h4>
-                            <a href="mailto:indahtrihartini14@gmail.com">indahtrihartini14@gmail.com</a>
-                        </div>
-                    </div>
-                    <div class="contact-item">
-                        <div class="contact-icon"><i class="fa-solid fa-play"></i></div>
-                        <div>
-                            <h4 data-i18n="contact.webapp">Web Converter App</h4>
-                            <a href="./app" data-i18n="contact.webapp_link">Open Converter App Directly</a>
-                        </div>
+                    <div>
+                        <h4 data-i18n="gov.head">Division Head</h4>
+                        <ul class="plain-list"><li data-i18n="gov.head_1">Decides on money that needs review</li><li data-i18n="gov.head_2">Approves program changes after the donor confirms</li><li data-i18n="gov.head_3">Closes the period</li></ul>
                     </div>
                 </div>
-                <form class="contact-form glass" id="contact-form" data-animate="fade-up">
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="contact-name" data-i18n-html="contact.lbl_name">Name <span class="text-danger">*</span></label>
-                            <input type="text" id="contact-name" name="name" class="form-control"
-                                placeholder="Your Name" data-i18n-placeholder="contact.ph_name" required maxlength="100">
-                        </div>
-                        <div class="form-group">
-                            <label for="contact-email" data-i18n-html="contact.lbl_email">Email <span class="text-danger">*</span></label>
-                            <input type="email" id="contact-email" name="email" class="form-control"
-                                placeholder="email@domain.com" data-i18n-placeholder="contact.ph_email" required maxlength="100">
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label for="contact-org" data-i18n="contact.lbl_org">Organization / Amil Institution</label>
-                        <input type="text" id="contact-org" name="organization" class="form-control"
-                            placeholder="BAZNAS / LAZ / Foundation Name" data-i18n-placeholder="contact.ph_org" maxlength="120">
-                    </div>
-                    <div class="form-group">
-                        <label for="contact-message" data-i18n-html="contact.lbl_msg">Message / Inquiry <span class="text-danger">*</span></label>
-                        <textarea id="contact-message" name="message" class="form-control" rows="4"
-                            placeholder="Write your questions or implementation needs..." data-i18n-placeholder="contact.ph_msg" required minlength="10" maxlength="1000"></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100" id="contact-submit" style="padding: 0.85rem 1.5rem; font-size: 1rem;">
-                        <i class="fa-solid fa-paper-plane"></i> <span data-i18n="contact.submit">Send Message via Email</span>
-                    </button>
-                    <p class="form-note text-xs text-muted mt-2 text-center">
-                        <i class="fa-solid fa-shield-halved text-emerald"></i> <span data-i18n="contact.note">Your message will open directly in your official email client without passing through an intermediary server.</span>
-                    </p>
+            </div>
+        </section>
+
+        <section class="section" id="contact">
+            <div class="container split">
+                <div>
+                    <h2 data-i18n="contact.title">Ask about Full, or about your own statement</h2>
+                    <p class="section-lead" data-i18n="contact.subtitle">Tell us which bank and accounting software you use.</p>
+                    <p class="contact-links"><a href="mailto:indahtrihartini14@gmail.com">indahtrihartini14@gmail.com</a><br><a href="https://github.com/ImamWahyudiz/ziswafierlite" target="_blank" rel="noopener" data-i18n="contact.github">Source code on GitHub</a></p>
+                </div>
+                <form class="contact-form" id="contact-form" novalidate>
+                    <div class="form-group"><label for="contact-name" data-i18n="contact.lbl_name">Name</label><input class="form-control" type="text" id="contact-name" autocomplete="name" required></div>
+                    <div class="form-group"><label for="contact-email" data-i18n="contact.lbl_email">Email</label><input class="form-control" type="email" id="contact-email" autocomplete="email" required></div>
+                    <div class="form-group"><label for="contact-org"><span data-i18n="contact.lbl_org">Institution</span> (<span data-i18n="contact.optional">optional</span>)</label><input class="form-control" type="text" id="contact-org" autocomplete="organization"></div>
+                    <div class="form-group"><label for="contact-message" data-i18n="contact.lbl_msg">Message</label><textarea class="form-control" id="contact-message" rows="5" required></textarea></div>
+                    <button class="btn btn-primary" type="submit" data-i18n="contact.submit">Write the email</button>
+                    <p class="text-muted" data-i18n="contact.note">This opens your own email app with the message filled in.</p>
                 </form>
             </div>
-        </div>
-    </section>
+        </section>
+    </main>
 
-    <!-- ═══════════════════════════ FOOTER ═══════════════════════════ -->
     <footer class="footer">
         <div class="container">
-            <div class="footer-inner">
-                <div class="footer-brand">
-                    <img src="./logo.png" alt="ZISWAFier Logo" class="footer-logo"
-                        style="width: 38px; height: 38px; border-radius: 10px;">
-                    <div>
-                        <div class="footer-title">ZISWAFier</div>
-                        <div class="footer-desc">Smart Inflow Classifier for ZISWAF Reconciliation</div>
-                    </div>
-                </div>
-                <div class="footer-links">
-                    <a href="#hero" data-i18n="footer.home">Home</a>
-                    <a href="#problem" data-i18n="footer.problem">Challenges</a>
-                    <a href="#solution" data-i18n="footer.solution">Pipeline</a>
-                    <a href="#features" data-i18n="footer.features">Features</a>
-                    <a href="#editions" data-i18n="footer.editions">Demo vs Full</a>
-                    <a href="#governance" data-i18n="footer.governance">Governance</a>
-                    <a href="#contact" data-i18n="footer.contact">Contact</a>
-                    <a href="./app" data-i18n="footer.app">Converter App</a>
-                    <a href="https://github.com/ImamWahyudiz/ziswafierlite" target="_blank" rel="noopener">GitHub</a>
-                </div>
-                <div class="footer-bottom">
-                    <p data-i18n-html="footer.copy">&copy; 2026 ZISWAFier &mdash; Licensed under <a href="https://opensource.org/licenses/MIT"
-                            target="_blank" rel="noopener">MIT License</a></p>
-                    <p class="footer-tagline" data-i18n-html="footer.tagline">Building accountability &amp; transparency for ZISWAF institutions</p>
-                </div>
-            </div>
+            <span>ZISWAFier Lite</span>
+            <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener" data-i18n="footer.license">Open source under the MIT License</a>
         </div>
     </footer>
 
-    <!-- Toast Container -->
-    <div class="toast-root" id="toast-root"></div>
+    <div class="toast-root" id="toast-root" role="status" aria-live="polite"></div>
 
     <script type="module" src="./js/landing.js"></script>
 </body>
