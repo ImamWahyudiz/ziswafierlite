@@ -134,7 +134,7 @@
               "name": "Is bank statement data sent to a server?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Files, master data, and results are stored in the browser without an application server database. AI mode defaults to OFF. If cloud AI is enabled, only unmapped transaction descriptions and program master data are sent directly to your chosen provider; donor lists are never sent. A backup file includes the API key, so keep it private. Ollama can be used to keep AI processing completely local."
+                "text": "Files, master data, and results are stored in the browser without an application server database. AI mode defaults to OFF. If cloud AI is enabled, only unmapped transaction descriptions, program master data and institution names are sent directly to your chosen provider; donor lists are never sent. A backup file includes the API key, so keep it private. Ollama can be used to keep AI processing completely local."
               }
             },
             {
@@ -201,6 +201,7 @@
                             <button class="btn btn-primary" type="submit" data-i18n="demo.submit">Sort it</button>
                         </div>
                     </form>
+                    <p class="visually-hidden" id="demo-result" role="status"></p>
                     <div class="fund-band" id="demo-band" aria-hidden="true"></div>
                     <table class="demo-table">
                         <caption data-i18n="demo.caption">Example rows, sorted by the same rules as the app</caption>
@@ -210,7 +211,7 @@
                             <th scope="col" data-i18n="demo.col_account">Account</th>
                             <th scope="col" data-i18n="demo.col_by">Decided by</th>
                         </tr></thead>
-                        <tbody id="demo-rows" aria-live="polite"></tbody>
+                        <tbody id="demo-rows"></tbody>
                     </table>
                 </div>
             </div>
@@ -231,7 +232,7 @@
             <div class="container split">
                 <div>
                     <h2 data-i18n="how.title">How a row gets its account</h2>
-                    <p class="section-lead" data-i18n="how.subtitle">The app looks for the strongest evidence first and stops when it finds one.</p>
+                    <p class="section-lead" data-i18n="how.subtitle">The strongest evidence decides. When evidence conflicts, the row waits for you.</p>
                 </div>
                 <ol class="steps">
                     <li><h3 data-i18n="how.1_t">Money out</h3><p data-i18n="how.1_d">Negative amounts and bank fees go to the expense account.</p></li>
@@ -258,7 +259,7 @@
                 </div>
                 <div>
                     <h2 data-i18n="use.privacy_t">Your statement stays in your browser</h2>
-                    <p class="section-lead" data-i18n="use.privacy_d">There is no server and no login. Only if you turn on Gemini or OpenAI are the unrecognised descriptions and your program list sent to that provider. The donor list is never sent.</p>
+                    <p class="section-lead" data-i18n="use.privacy_d">There is no server and no login. Only if you turn on Gemini or OpenAI are the unrecognised descriptions, your program list and your institution names sent to that provider. The donor list is never sent.</p>
                 </div>
             </div>
         </section>

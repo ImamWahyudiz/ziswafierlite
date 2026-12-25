@@ -234,7 +234,9 @@ function navigateTo(page, keepScroll = false) {
   if (earlyStyle) earlyStyle.remove();
   try { localStorage.setItem('ziswaf_active_page', page); } catch (e) {}
   const currentY = window.scrollY;
+  if (!keepScroll) window.scrollTo({ top: 0, behavior: 'instant' });
   if (page === 'config') renderConfigPage();
+  if (page === 'upload') renderUploadPage();
   if (page === 'dashboard') renderDashboard();
   if (keepScroll) {
     requestAnimationFrame(() => {
@@ -1699,6 +1701,7 @@ document.getElementById('btn-reset-defaults').addEventListener('click', () => {
 
 let _pendingFile = null;
 let _pendingParsedRows = null;
+let _uploadResult = null; // wording key and numbers of the last finished upload
 
 function setupDropzone() {
   const dz = document.getElementById('dropzone');
@@ -1854,18 +1857,8 @@ async function processFile(file, merge, preparedRows = null) {
 
     ps.classList.add('hidden');
     pd.classList.remove('hidden');
-    document.getElementById('done-text').textContent =
-      merge
-        ? t('upload.toast_done_merge', { added, total: getRowCount() })
-        : t('upload.toast_done_replace', { count: classified.length });
-
-    const { unauth } = getSystemCodes(master);
-    const open = getRows().filter(row => needsReview(row, unauth)).length;
-    document.getElementById('done-review').textContent = open ? reviewText('review_title', open) : t('dash.review_none');
-    const btnReview = document.getElementById('btn-review-now');
-    btnReview.textContent = reviewText('review_btn', open);
-    btnReview.classList.toggle('hidden', !open);
-    document.getElementById('btn-goto-dashboard').classList.toggle('btn-primary', !open);
+    _uploadResult = merge ? ['upload.toast_done_merge', { added, total: getRowCount() }] : ['upload.toast_done_replace', { count: classified.length }];
+    renderUploadPage();
 
   } catch (err) {
     showToast(err.message, 'error');
@@ -1873,7 +1866,24 @@ async function processFile(file, merge, preparedRows = null) {
   }
 }
 
+/** Drawn again on every visit and language change, because rows can be reviewed in between. */
+function renderUploadPage() {
+  const master = getMaster();
+  document.getElementById('upload-ai-note').classList.toggle('hidden', !['GEMINI', 'OPENAI'].includes(master.settings.aiMode));
+  if (!_uploadResult) return;
+  if (!getRowCount()) { resetUploadUI(); return; }
+  const { unauth } = getSystemCodes(master);
+  const open = getRows().filter(row => needsReview(row, unauth)).length;
+  document.getElementById('done-text').textContent = t(..._uploadResult);
+  document.getElementById('done-review').textContent = open ? reviewText('review_title', open) : t('dash.review_none');
+  const btnReview = document.getElementById('btn-review-now');
+  btnReview.textContent = reviewText('review_btn', open);
+  btnReview.classList.toggle('hidden', !open);
+  document.getElementById('btn-goto-dashboard').classList.toggle('btn-primary', !open);
+}
+
 function resetUploadUI() {
+  _uploadResult = null;
   document.getElementById('upload-expects').classList.remove('hidden');
   document.getElementById('dropzone').classList.remove('hidden');
   document.getElementById('progress-section').classList.add('hidden');
@@ -2113,24 +2123,23 @@ document.getElementById('report-search-input').addEventListener('input', e => {
 /** The same count reads differently for one row. */
 const reviewText = (key, count) => t(`dash.${key}${count === 1 ? '_one' : ''}`, { count: count.toLocaleString('id-ID') });
 
+/** The counts on the review button ignore the search, so the search is cleared with it. */
 function setReviewFilter(category, patch = {}) {
+  document.getElementById('report-search-input').value = '';
+  document.getElementById('search-result-count').classList.add('hidden');
+  document.getElementById('btn-clear-search').classList.add('hidden');
   setupReportCategoryDropdown(category);
   _selectedIds.clear();
   _isGlobalSelected = false;
-  setFilter({ filterCategory: category, ...patch });
+  setFilter({ filterCategory: category, searchTerm: '', ...patch });
 }
 
 /** Opens the dashboard on every row, or only on those to review, without filters left from before. */
 function openDashboard(category) {
   setupReportPeriodDropdown('ALL');
   document.getElementById('custom-date-row').classList.add('hidden');
-  const search = document.getElementById('report-search-input');
-  search.value = '';
-  document.getElementById('search-result-count').classList.add('hidden');
-  document.getElementById('btn-clear-search').classList.add('hidden');
-  setReviewFilter(category, { searchTerm: '', periodFilter: 'ALL', dateFrom: null, dateTo: null });
+  setReviewFilter(category, { periodFilter: 'ALL', dateFrom: null, dateTo: null });
   navigateTo('dashboard');
-  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 document.getElementById('btn-review-toggle').addEventListener('click', e => {
@@ -2174,13 +2183,14 @@ function renderDashboard() {
   document.getElementById('stat-net').textContent = fmtRp(net);
 
   const isReviewing = getFilter().filterCategory === 'UNAUTHORIZED';
-  document.getElementById('review-title').textContent = open ? reviewText('review_title', open) : t('dash.review_none');
-  document.getElementById('review-subtitle').textContent = t(open ? 'dash.review_sub' : 'dash.review_none_sub',
+  document.getElementById('review-title').textContent = !total ? t('dash.period_empty') : open ? reviewText('review_title', open) : t('dash.review_none');
+  document.getElementById('review-subtitle').textContent = t(!total ? 'dash.period_empty_sub' : open ? 'dash.review_sub' : 'dash.review_none_sub',
     { done: (total - open).toLocaleString('id-ID'), total: total.toLocaleString('id-ID') });
   const toggle = document.getElementById('btn-review-toggle');
   toggle.dataset.next = isReviewing ? 'ALL' : open ? 'UNAUTHORIZED' : 'EXPORT';
   toggle.textContent = isReviewing ? t('dash.show_all') : open ? reviewText('review_btn', open) : t('filter.export_xlsx');
   toggle.classList.toggle('btn-primary', !isReviewing);
+  toggle.classList.toggle('hidden', !total);
   document.getElementById('btn-rescan-unauthorized').classList.toggle('hidden', !isReviewing || !open);
 
   renderSummary(periodRows, master, sys);
@@ -2252,11 +2262,10 @@ function renderTable() {
 
   const tbody = document.getElementById('transactions-tbody');
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${esc(total === 0 && getRowCount() === 0 ? t('table.empty') : t('table.empty_filtered'))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">${esc(total === 0 && getRowCount() === 0 ? t('table.empty') : t('table.empty_filtered'))}</td></tr>`;
   } else {
     const sys = getSystemCodes(master);
     const funds = fundStyles(master.coaList);
-    const isCompact = _tableMode === 'compact';
     tbody.innerHTML = rows.map((row, i) => {
       const prog = master.programs.find(p => p.id === row.assignedProgramId);
       const isReview = needsReview(row, sys.unauth);
@@ -2288,7 +2297,7 @@ function renderTable() {
               <span class="coa-table-name">${esc(accountName)}</span>`}
               <i class="fa-solid fa-chevron-down coa-chevron"></i>
             </button>
-            ${!isCompact && prog ? `<div class="cell-program">${esc(prog.name)}</div>` : ''}
+            ${prog ? `<div class="cell-program">${esc(prog.name)}</div>` : ''}
           </td>
           <td data-tooltip="${esc(rationaleTooltip)}">
             <div class="${isReview ? 'cell-review' : 'cell-layer'}">${esc(layer)}</div>
@@ -3019,6 +3028,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setupReportPeriodDropdown(f.periodFilter || 'ALL');
     setupSearchScopeControl(f.searchScope || 'ALL');
     renderConfigPage();
+    renderUploadPage();
     applyTableMode();
     if (!document.getElementById('page-dashboard').classList.contains('hidden')) {
       renderDashboard();

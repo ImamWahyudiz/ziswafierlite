@@ -459,7 +459,7 @@
                 <button class="btn btn-primary" id="btn-browse" data-i18n="upload.browse_btn">Choose File</button>
                 <input type="file" id="file-input" accept=".xlsx,.csv" hidden>
             </div>
-            <p class="upload-expects" id="upload-expects" data-i18n="upload.expects">The file needs a date, a description and an amount column. It is read in this browser and not sent to a server.</p>
+            <p class="upload-expects" id="upload-expects"><span data-i18n="upload.expects">The file needs a date, a description and an amount column. It is read in this browser.</span> <span class="hidden" id="upload-ai-note" data-i18n="upload.ai_note">AI is on, so descriptions that no rule recognises are sent to your AI provider.</span></p>
 
             <div class="progress-section hidden" id="progress-section">
                 <div class="progress-header">
@@ -483,7 +483,7 @@
             </div>
 
             <div class="upload-done hidden" id="upload-done">
-                <h2 class="done-text" id="done-text" data-i18n="upload.done_title">Classification complete</h2>
+                <h2 class="done-text" id="done-text"></h2>
                 <p class="done-review" id="done-review"></p>
                 <div class="layer-counters" id="done-layer-counters">
                     <span class="layer-counter" data-layer="EXPENSE"><span data-i18n="layer.EXPENSE">Expense</span> <b id="done-lc-EXPENSE">0</b></span>

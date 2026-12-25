@@ -402,6 +402,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .cell-review { color: var(--warning); font-weight: 600; }
 .cell-layer { font-weight: 500; }
 .cell-reason { color: var(--muted); font-size: 0.8125rem; }
+@media (min-width: 641px) { .table-compact-mode .cell-program { display: none; } }
 .table-compact-mode .cell-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-program { margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; }
 

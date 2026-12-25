@@ -2,9 +2,9 @@
 // kept apart from every fund: it is drawn hatched, not in the colour of the quarantine account.
 import { categoryGroup } from "../engine/evidence.js";
 
-export const REVIEW = 'REVIEW';
+export const REVIEW = Symbol('needs review'); // no category can carry this name
 const OTHER = 'Lainnya';
-const FIXED_SLOTS = { 'Zakat': 1, 'Infak / Sedekah': 2, 'Wakaf': 3, [OTHER]: 'other' };
+const FIXED_SLOTS = [['Zakat', 1], ['Infak / Sedekah', 2], ['Wakaf', 3], [OTHER, 'other']];
 const LAST_SLOT = 6;
 
 /** Rows the user still has to decide on. */
@@ -13,13 +13,13 @@ export const needsReview = (row, unauthCode) =>
 
 /** Map of account code to its fund group and CSS class. Custom categories take the free colours in COA order. */
 export function fundStyles(coaList = []) {
-  const slots = { ...FIXED_SLOTS };
+  const slots = new Map(FIXED_SLOTS);
   let next = 4;
   const styles = new Map();
   for (const coa of coaList) {
     const group = categoryGroup(coa);
-    if (group && !slots[group]) slots[group] = next <= LAST_SLOT ? next++ : 'other';
-    styles.set(Number(coa.code), group ? { group, css: `fund-${slots[group]}` } : { group: null, css: 'fund-expense' });
+    if (group && !slots.has(group)) slots.set(group, next <= LAST_SLOT ? next++ : 'other');
+    styles.set(Number(coa.code), group ? { group, css: `fund-${slots.get(group)}` } : { group: null, css: 'fund-expense' });
   }
   return styles;
 }
@@ -38,7 +38,7 @@ export function moneyInByFund(rows, coaList, unauthCode) {
     parts.set(part.group, seen);
   }
   const rank = part => part.group === REVIEW ? 'z' : part.css;
-  return [...parts.values()].sort((a, b) => rank(a).localeCompare(rank(b)) || a.group.localeCompare(b.group));
+  return [...parts.values()].sort((a, b) => rank(a).localeCompare(rank(b)) || String(a.group).localeCompare(String(b.group)));
 }
 
 /** Programs that received the most money, each in the colour of its account's fund. */

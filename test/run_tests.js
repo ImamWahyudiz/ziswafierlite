@@ -592,6 +592,9 @@ await ok("money in by fund keeps undecided money apart and adds up to all money 
   // a fund keeps its colour when other funds have no money in the period
   assert.strictEqual(moneyInByFund([row(4, 10)], coaList, 3)[0].css, funds.find(f => f.group === "HIBAH").css);
   assert.deepStrictEqual(largestPrograms(rows, [{ id: "p2", name: "B", coaCode: 2 }, { id: "p4", name: "H", coaCode: 4 }], coaList, 3).map(p => p.name), ["B", "H"]);
+  // odd category names stay ordinary funds
+  const odd = ["REVIEW", "constructor", "__proto__"].map((category, i) => ({ code: 21 + i, name: "Hibah", category }));
+  assert.deepStrictEqual(moneyInByFund([row(21, 7), row(22, 7), row(23, 7), row(3, 1)], [...coaList, ...odd], 3).map(f => f.css), ["fund-5", "fund-6", "fund-other", "fund-review"]);
   // a program on a row that is still undecided has not received that money yet
   assert.deepStrictEqual(largestPrograms([row(3, 30, { matchedLayer: "UNAUTHORIZED_FALLBACK", assignedProgramId: "p2" })], [{ id: "p2", name: "B", coaCode: 2 }], coaList, 3), []);
 });

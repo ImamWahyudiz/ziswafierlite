@@ -153,6 +153,7 @@ async function initDemo() {
         if (!text) { input.focus(); return; }
         typed = await classify(text, 250000, 'typed');
         render();
+        document.getElementById('demo-result').textContent = document.querySelector('#demo-rows .demo-account').textContent;
     });
     for (const [i, [label, amount]] of EXAMPLES.entries()) rows.push(await classify(label, amount, `example-${i}`));
     render();

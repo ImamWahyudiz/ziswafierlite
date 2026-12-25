@@ -46,7 +46,7 @@ export const LANDING_DICT = {
         'why.3_d': 'Zakat and waqf have their own rules for use, so a wrong guess costs more than a question.',
 
         'how.title': 'How a row gets its account',
-        'how.subtitle': 'The app looks for the strongest evidence first and stops when it finds one.',
+        'how.subtitle': 'The strongest evidence decides. When evidence conflicts, the row waits for you.',
         'how.1_t': 'Money out',
         'how.1_d': 'Negative amounts and bank fees go to the expense account.',
         'how.2_t': 'Your corrections',
@@ -68,7 +68,7 @@ export const LANDING_DICT = {
         'use.3': 'Search and filter by period, account or the rule that decided.',
         'use.4': 'Export the journal as Excel or CSV.',
         'use.privacy_t': 'Your statement stays in your browser',
-        'use.privacy_d': 'There is no server and no login. Only if you turn on Gemini or OpenAI are the unrecognised descriptions and your program list sent to that provider. The donor list is never sent.',
+        'use.privacy_d': 'There is no server and no login. Only if you turn on Gemini or OpenAI are the unrecognised descriptions, your program list and your institution names sent to that provider. The donor list is never sent.',
 
         'ed.title': 'Lite and Full',
         'ed.subtitle': 'Lite is for one person at one computer. Full is for a team that shares the work and needs approval.',
@@ -168,7 +168,7 @@ export const LANDING_DICT = {
         'why.3_d': 'Zakat dan wakaf punya aturan penggunaan sendiri, jadi salah tebak lebih mahal daripada bertanya.',
 
         'how.title': 'Bagaimana sebuah baris mendapat akun',
-        'how.subtitle': 'Aplikasi mencari bukti terkuat lebih dulu dan berhenti saat menemukannya.',
+        'how.subtitle': 'Bukti terkuat yang menentukan. Bila buktinya bertentangan, barisnya menunggu Anda.',
         'how.1_t': 'Uang keluar',
         'how.1_d': 'Nominal minus dan biaya bank masuk ke akun beban.',
         'how.2_t': 'Koreksi Anda',
@@ -190,7 +190,7 @@ export const LANDING_DICT = {
         'use.3': 'Mencari dan menyaring menurut periode, akun, atau aturan yang menentukan.',
         'use.4': 'Mengekspor jurnal ke Excel atau CSV.',
         'use.privacy_t': 'Mutasi Anda tetap di peramban Anda',
-        'use.privacy_d': 'Tidak ada server dan tidak perlu login. Hanya bila Anda menyalakan Gemini atau OpenAI, keterangan yang tidak dikenali dan daftar program dikirim ke penyedia itu. Daftar donatur tidak pernah dikirim.',
+        'use.privacy_d': 'Tidak ada server dan tidak perlu login. Hanya bila Anda menyalakan Gemini atau OpenAI, keterangan yang tidak dikenali, daftar program, dan nama lembaga Anda dikirim ke penyedia itu. Daftar donatur tidak pernah dikirim.',
 
         'ed.title': 'Lite dan Full',
         'ed.subtitle': 'Lite untuk satu orang di satu komputer. Full untuk tim yang berbagi pekerjaan dan butuh persetujuan.',
